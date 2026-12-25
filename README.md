@@ -26,7 +26,8 @@ application id, so it installs next to the original and shares no data with it. 
 - **Cameras:** all cameras live (each camera's go2rtc sub stream, muted, only the cards on screen), or a still frame
   every 2 s for cameras without go2rtc, on mobile data, or with "Live camera grid" off; online status, recording and detection badges.
   A card scrolled off and back, or the grid after a look at a camera or another tab, shows its picture at once and
-  the video carries on; a camera off screen for more than 10 s stops streaming.
+  the video carries on; a camera off screen for more than 10 s stops streaming. One column of big pictures or two of
+  smaller ones (more on wide screens); the Review tab shows how many alerts are unreviewed.
 - **Live view:** the camera's own stream through Frigate's go2rtc (full resolution and frame rate, optional sound:
   cameras' G.711 audio arrives as FLAC that Android can't decode, so the app decodes it itself, and raises the
   usually very quiet camera sound automatically),
@@ -61,7 +62,7 @@ application id, so it installs next to the original and shares no data with it. 
 - **App icon:** the built-in camera or frigate-bird icon (changes the launcher icon), or your own image, shown
   in the app and addable to the home screen as a shortcut (Android doesn't let apps use an arbitrary image as their
   launcher icon).
-- Light/dark theme, Material You colors.
+- Light/dark theme; Material You colors from the wallpaper, or the app's own. A side rail in landscape and on tablets.
 
 ## Install
 

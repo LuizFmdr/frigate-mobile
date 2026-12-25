@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,11 +100,16 @@ fun LiveView(
     contentScale: ContentScale = ContentScale.Fit,
     /** Replaces the MJPEG fallback (and its explanation), e.g. still frames in the camera grid. */
     fallbackContent: (@Composable () -> Unit)? = null,
+    /** Drawn over the picture; true while live video is on screen (a name and state light, for example). */
+    overlay: @Composable BoxScope.(live: Boolean) -> Unit = {},
 ) {
     val session = go2rtcStream?.let { rememberLiveSession(it) }
     val fallback = session?.unavailable
     if (fallbackContent != null && (session == null || fallback != null)) {
-        Box(modifier) { fallbackContent() }
+        Box(modifier) {
+            fallbackContent()
+            overlay(false)
+        }
     } else if (session == null || fallback != null) {
         Box(modifier) {
             MjpegView(mjpegUrl, contentDescription, Modifier.fillMaxSize(), contentScale)
@@ -117,9 +123,10 @@ fun LiveView(
                     Text("MJPEG · full stream unavailable: $reason", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                 }
             }
+            overlay(false)
         }
     } else {
-        MseView(session, camera, contentDescription, muted, modifier, contentScale)
+        MseView(session, camera, contentDescription, muted, modifier, contentScale, overlay)
     }
 }
 
@@ -137,6 +144,7 @@ private fun MseView(
     muted: Boolean,
     modifier: Modifier,
     contentScale: ContentScale,
+    overlay: @Composable BoxScope.(live: Boolean) -> Unit,
 ) {
     val conn = LocalConnection.current
     val sessions = LocalLiveSessions.current
@@ -224,6 +232,7 @@ private fun MseView(
                 Text("No sound for this camera", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
             }
         }
+        overlay(live)
     }
 }
 

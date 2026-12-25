@@ -24,14 +24,16 @@ app/
   data/AppGraph       manual DI: stores, trust, the one OkHttpClient per sign-in, Coil ImageLoader, sign-in/out
   data/AccountStore   the account (SharedPreferences, no backup); token + password encrypted (Secrets.kt)
   data/ServerTrust    X509 trust manager + hostname verifier: system CAs, plus one pinned certificate per host
-  data/SettingsStore  theme, live quality, live grid (also on metered networks), boxes, notifications, last notified
-                      review time
+  data/SettingsStore  theme, colors (wallpaper or the app's own), grid columns, live quality, live grid (also on
+                      metered networks), boxes, notifications, last notified review time
   data/AlertWorker    WorkManager job: polls /api/review for new alerts, posts notifications, also when checks stop
   data/AppIcon        icon choice: enables one launcher <activity-alias> (.LauncherDefault/.LauncherBird); custom
                       image stored in filesDir/logo (cropped square PNG, 20 MB input cap) + pinned shortcut
-  ui/AppRoot          login vs. main shell, Navigation Compose routes, dialog for a changed certificate
-  ui/components       Common (loader, formatting), CertificateDialog (sign-in and changed certificate), Metered
-  ui/cameras          grid (live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
+  ui/AppRoot          login vs. main shell (short bottom bar, or a rail from 600 dp wide, with the count of
+                      unreviewed alerts on Review), Navigation Compose routes, dialog for a changed certificate
+  ui/components       Common (loader, formatting, empty/error states), Pictures (caption and state light on camera
+                      pictures, Group), CertificateDialog (sign-in and changed certificate), Metered
+  ui/cameras          grid (one or two columns; live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
                       LatestFrame fallback: latest.jpg polled every 2 s through the session client), camera screen
                       (LiveView: MSE player with MJPEG fallback, stream chips, mute; ZoomBox: pinch zoom in full
                       screen; Talkback: two-way audio; PtzControls; switches; activity). LiveSessions: one player per
@@ -158,6 +160,12 @@ app/
 - **PTZ over Frigate's websocket** like the web UI (there's no REST endpoint): one `/ws` connection per camera
   screen, opened when the camera reports PTZ features, closed when leaving. Press-and-hold sends a move, release
   sends `STOP`.
+- **Look: the picture leads.** Material You colors by default; the app's own blue and slate palette behind a switch
+  (`wallpaper_colors`), also used before Android 12. Camera pictures fill their tiles, with the name, a state light
+  (green live, ring for a still picture, red offline) and the recording/detection marks on a scrim along the bottom
+  edge; nothing covers the top corners, where cameras burn in their clock. Overlays on video keep fixed `OnPicture`
+  colors in both themes. Times use tabular figures. The phone's own font (no bundled font: the app is mostly
+  pictures, and the system font follows the user's font and size choices).
 - **Live grid** (setting `live_grid`, default on, only with the Full live mode): every card on screen plays its
   camera's last `live.streams` entry (by convention the sub stream) muted. On a metered network it shows still frames
   unless `live_grid_metered` is on: cameras with only a main stream can use several Mbps each. go2rtc remuxes, so the
