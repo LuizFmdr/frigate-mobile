@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import io.github.revocx35.frigatemobile.ui.components.ErrorBox
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
+import io.github.revocx35.frigatemobile.ui.components.ScreenTitle
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 
 /** An ExoPlayer and its last error. Hoisted so the same playback survives switching to full screen. */
@@ -166,9 +167,9 @@ fun FullscreenEffect(onExit: () -> Unit) {
     BackHandler(onBack = onExit)
 }
 
-/** A recording span on its own screen (from the Recordings list). */
+/** A recording span on its own screen (from the Recordings list), on black like a video should be. */
 @Composable
-fun PlayerScreen(title: String, url: String, onBack: () -> Unit) {
+fun PlayerScreen(title: String, subtitle: String, url: String, onBack: () -> Unit) {
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     if (fullscreen) FullscreenEffect { fullscreen = false }
     val player = rememberFrigatePlayer(url)
@@ -177,11 +178,12 @@ fun PlayerScreen(title: String, url: String, onBack: () -> Unit) {
         topBar = {
             if (!fullscreen) {
                 TopAppBar(
-                    title = { Text(title) },
+                    title = { ScreenTitle(title, subtitle) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(AppIcons.Back, "Back") } },
                 )
             }
         },
+        containerColor = Color.Black,
     ) { padding ->
         VideoPlayer(player, Modifier.padding(if (fullscreen) PaddingValues() else padding).fillMaxSize()) { fullscreen = it }
     }

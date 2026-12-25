@@ -290,7 +290,9 @@ def run(apk):
     print(f"     live view: {smooth}/8 distinct frames (sound on)", flush=True)
     assert smooth >= 6, f"live view with sound is stuttering: only {smooth} of 8 grabs differ"
     assert not exists(rid="no_sound"), "sound was dropped: the camera's FLAC audio didn't play"
-    uid = adb("shell", "cmd", "package", "list", "packages", "-U", PKG).split("uid:")[-1].strip()
+    # The list matches by prefix (a debug build, PKG + ".debug", may be installed too): take PKG's own line.
+    uid = next(l.split("uid:")[1].strip() for l in adb("shell", "cmd", "package", "list", "packages", "-U", PKG).splitlines()
+               if l.startswith(f"package:{PKG} "))
     players = [l for l in adb("shell", "dumpsys", "audio").splitlines() if f"u/pid:{uid}/" in l and "state:started" in l]
     print(f"     audio players started by the app: {len(players)}", flush=True)
     assert players, "no audio is playing although sound is on"
@@ -426,6 +428,7 @@ def run(apk):
     step("system: stats, notifications on")
     tap(rid="tab_system")
     find(contains="Frigate 0.")
+    scroll_to("notifications_switch")  # below the server stats and the list of cameras
     tap(rid="notifications_switch")
     if sdk() >= 33:
         find(text="Allow", timeout=15)

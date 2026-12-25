@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.luizfmdr.frigatemobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.6.0"
+        versionCode = 11
+        versionName = "1.7.0"
 
         // libwebrtc (two-way audio) is native: ship the ABIs phones and the x86_64 test emulator use.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

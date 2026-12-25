@@ -5,7 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.swipeUp
@@ -268,6 +272,68 @@ class AppUiTest {
         assertTrue(frigate.requests.any { it == "GET /live/mse/api/ws" })
     }
 
+    /**
+     * A quick look at another tab or at a camera doesn't cut the grid's live streams: they carry on with the same
+     * connection, and the camera screen plays the grid's stream when it is the same one.
+     */
+    @Test fun liveStreamsCarryOnAcrossAQuickVisitElsewhere() {
+        frigate.mseAvailable = true
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(10_000) { frigate.mseOpen("front") == 1 && frigate.mseOpen("garage") == 1 }
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForTag("review_list")
+        Thread.sleep(1_500)
+        compose.waitForIdle()
+        assertEquals("streams stay connected for a moment", 1, frigate.mseOpen("front"))
+        assertEquals(1, frigate.mseOpen("garage"))
+        compose.onNodeWithTag("tab_cameras").performClick()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("live")
+        Thread.sleep(500)
+        compose.waitForIdle()
+        assertEquals("no stream was connected twice", listOf("front", "garage"), frigate.mseOpened.sorted())
+    }
+
+    /** The grid shows one column of big pictures or two of smaller ones, and remembers the choice. */
+    @Test fun gridColumnsAreRemembered() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithContentDescription("Show more cameras at once").performClick()
+        compose.waitUntil(5_000) { graph.settings.settings.value.gridColumns == 2 }
+        compose.onNodeWithContentDescription("Show bigger pictures").assertExists()
+        compose.onNodeWithTag("camera_garage").assertExists()
+    }
+
+    /** What happened is visible from any tab: the Review tab carries the count of unreviewed alerts. */
+    @Test fun reviewTabShowsUnreviewedAlerts() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("2 unreviewed alerts").fetchSemanticsNodes().isNotEmpty() }
+        // Marked as reviewed on that tab: the count follows at once.
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForTag("review_list")
+        compose.onNodeWithTag("mark_all").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("2 unreviewed alerts").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Split screen: the picture leaves room for the rest of the camera screen. */
+    @Test @Config(qualifiers = "w411dp-h360dp-xxhdpi") fun cameraScreenIsUsableInAShortWindow() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("timeline_button")
+        compose.onNodeWithTag("mute").assertIsDisplayed()
+        val button = compose.onNodeWithTag("timeline_button")
+        val whole = button.getUnclippedBoundsInRoot()
+        assertEquals("fully visible", whole.height.value, button.getBoundsInRoot().height.value, 1f)
+    }
+
     @Test fun gridPlaysLiveOnMobileDataOnlyWhenAllowed() {
         setMetered(true)
         start()
@@ -413,6 +479,21 @@ class AppUiTest {
         assertEquals(".LauncherBird", graph.appIcon.enabledAlias())
         compose.onNodeWithTag("icon_Default").performScrollTo().performClick()
         compose.waitUntil(5_000) { graph.appIcon.enabledAlias() == ".LauncherDefault" }
+    }
+
+    /** Material You stays the default; the app's own colors are one switch away, and the screen stays where it is. */
+    @Test fun ownColorsCanReplaceWallpaperColors() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        assertTrue(graph.settings.settings.value.wallpaperColors)
+        compose.onNodeWithTag("tab_system").performClick()
+        compose.waitForTag("wallpaper_colors_switch")
+        compose.onNodeWithTag("wallpaper_colors_switch").performScrollTo().assertIsOn().performClick()
+        compose.waitUntil(5_000) { !graph.settings.settings.value.wallpaperColors }
+        // Still on System: changing the colors must not rebuild the screens below the theme.
+        compose.onNodeWithTag("theme_Dark").performScrollTo().performClick()
+        compose.waitUntil(5_000) { graph.settings.settings.value.theme == io.github.revocx35.frigatemobile.data.ThemeMode.Dark }
     }
 
     @Test fun signOutForgetsSecrets() {

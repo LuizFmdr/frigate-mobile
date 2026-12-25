@@ -30,8 +30,15 @@ class FakeFrigateServer {
     val requests: MutableList<String> = CopyOnWriteArrayList()
     /** Messages received on Frigate's websocket (/ws), e.g. PTZ commands. */
     val wsMessages: MutableList<String> = CopyOnWriteArrayList()
-    /** go2rtc MSE streams: refused (403) like a camera without a go2rtc stream. */
+    /**
+     * go2rtc MSE streams: refused (403) like a camera without a go2rtc stream, or accepted and then quiet, like go2rtc
+     * still waiting for the camera (no player is built: Robolectric can't decode video).
+     */
     @Volatile var mseAvailable = false
+    /** Accepted MSE websockets: the `src` of each one opened, and how many of each are open now. */
+    val mseOpened: MutableList<String> = CopyOnWriteArrayList()
+    private val mseOpenNow = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun mseOpen(src: String): Int = mseOpenNow[src] ?: 0
     @Volatile var reviewed = mutableSetOf<String>()
     /** `go2rtc.streams` in the served config (the fixture has none), e.g. a talk-only `tapo://` stream. */
     @Volatile var go2rtcStreamsJson: String? = null
@@ -101,6 +108,7 @@ class FakeFrigateServer {
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
                     }).build()
                     path == "/live/mse/api/ws" && !mseAvailable -> MockResponse.Builder().code(403).build()
+                    path == "/live/mse/api/ws" -> mseSocket(request.url.queryParameter("src").orEmpty())
                     // "front" has a camera speaker (two-way audio), like a Tapo behind go2rtc's tapo:// source.
                     path == "/api/go2rtc/streams/front" -> json(
                         """{"producers":[{"url":"rtsp://cam/1","medias":["video, recvonly, H264","audio, recvonly, PCMA/8000"]},""" +
@@ -116,7 +124,7 @@ class FakeFrigateServer {
                         go2rtcStreamsJson?.let { c.replace("\"go2rtc\": {}", "\"go2rtc\": {\"streams\": $it}") } ?: c
                     })
                     path == "/api/stats" -> json(fixture("stats.json"))
-                    path == "/api/review/summary" -> json(fixture("review_summary.json"))
+                    path == "/api/review/summary" -> json(fixture("review_summary.json").replace("\"reviewed_alert\": 0", "\"reviewed_alert\": ${reviewed.size}"))
                     path == "/api/review" -> json(reviewList(request.url.queryParameter("reviewed")))
                     path == "/api/review/activity/motion" -> json(motionActivity())
                     path.startsWith("/api/review/") -> json(fixture("review.json").let { all ->
@@ -171,6 +179,20 @@ class FakeFrigateServer {
         return """[{"id": "p1", "camera": "front", "label": "person", "start_time": ${now - 1200}, "end_time": ${now - 1140}, "data": {}},""" +
             """{"id": "d1", "camera": "front", "label": "dog", "start_time": ${now - 3000}, "end_time": ${now - 2900}, "data": {}}]"""
     }
+
+    /** go2rtc's MSE websocket, open and quiet: the app waits for go2rtc to choose the format (up to 15 s). */
+    private fun mseSocket(src: String): MockResponse = MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+        private var counted = false
+        private fun closed() { if (counted) { counted = false; mseOpenNow.merge(src, -1, Int::plus) } }
+        override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+            counted = true
+            mseOpened += src
+            mseOpenNow.merge(src, 1, Int::plus)
+        }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); closed() }
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = closed()
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) = closed()
+    }).build()
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()

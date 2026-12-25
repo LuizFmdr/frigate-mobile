@@ -31,6 +31,10 @@ data class AppSettings(
     val alertNotifications: Boolean = false,
     val notifyDetections: Boolean = false,
     val icon: IconChoice = IconChoice.Default,
+    /** Material You colors from the wallpaper (Android 12+); off: the app's own colors. */
+    val wallpaperColors: Boolean = true,
+    /** Camera grid columns on a phone held upright: 1 (big pictures) or 2 (more cameras at once). */
+    val gridColumns: Int = 1,
 )
 
 class SettingsStore(context: Context) {
@@ -47,6 +51,8 @@ class SettingsStore(context: Context) {
         alertNotifications = sp.getBoolean("alert_notifications", false),
         notifyDetections = sp.getBoolean("notify_detections", false),
         icon = enumOr(sp.getString("icon", null), IconChoice.Default),
+        wallpaperColors = sp.getBoolean("wallpaper_colors", true),
+        gridColumns = sp.getInt("grid_columns", 1).coerceIn(1, 2),
     )
 
     fun update(change: (AppSettings) -> AppSettings) {
@@ -60,6 +66,8 @@ class SettingsStore(context: Context) {
             putBoolean("alert_notifications", s.alertNotifications)
             putBoolean("notify_detections", s.notifyDetections)
             putString("icon", s.icon.name)
+            putBoolean("wallpaper_colors", s.wallpaperColors)
+            putInt("grid_columns", s.gridColumns)
         }
         _settings.value = s
     }

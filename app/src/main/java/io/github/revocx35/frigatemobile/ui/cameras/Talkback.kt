@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -30,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.revocx35.frigatemobile.core.toUserMessage
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
+import io.github.revocx35.frigatemobile.ui.components.onPictureButtonColors
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -329,7 +329,7 @@ fun rememberTalkController(stream: String?, onMessage: (String) -> Unit): TalkCo
     return controller
 }
 
-/** Mic button: tap to talk through the camera's speaker, tap again to stop. */
+/** Mic button: tap to talk through the camera's speaker, tap again to stop. Red while talking. */
 @Composable
 fun TalkButton(controller: TalkController, overlay: Boolean = false) {
     val state = controller.state
@@ -338,8 +338,8 @@ fun TalkButton(controller: TalkController, overlay: Boolean = false) {
         state == TalkState.Talking -> IconButtonDefaults.iconButtonColors(
             containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
         )
-        overlay -> IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.5f), contentColor = Color.White)
-        else -> IconButtonDefaults.iconButtonColors()
+        overlay -> onPictureButtonColors()
+        else -> IconButtonDefaults.filledTonalIconButtonColors()
     }
     IconButton(onClick = controller::toggle, colors = colors, modifier = Modifier.testTag("talk")) {
         if (state == TalkState.Connecting) {
