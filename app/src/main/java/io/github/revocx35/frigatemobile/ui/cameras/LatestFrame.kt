@@ -55,7 +55,7 @@ fun LatestFrame(camera: String, height: Int, contentDescription: String, modifie
                 }
                 if (bmp != null) {
                     frame = bmp
-                    conn.frames[camera] = bmp
+                    conn.frames.put(camera, bmp)
                 }
             } catch (e: CancellationException) {
                 throw e

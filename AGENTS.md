@@ -16,7 +16,8 @@ merge. Component names use the namespace, never `context.packageName`.
   Recorded Frigate 0.18.3 responses: `core/src/test/resources/fixtures/0.18.3/` (copied to `app/src/test/resources/fixtures/`).
 - `app/`: `data/` (AppGraph DI, AccountStore + Keystore cipher, ServerTrust pinning, Settings, AlertWorker),
   `ui/` (screens per feature, `components/`: `Common.kt` loader/formatting, `CertificateDialog.kt`, `Metered.kt`; `theme/AppIcons.kt` generated).
-  Live: `ui/cameras/LiveView.kt` (MSE player + MJPEG fallback), `ZoomBox.kt` (full screen pinch zoom), `Talkback.kt` (two-way audio: WebRTC TalkSession, TalkController, TalkButton), `FlacAudioRenderer.kt` (own FLAC audio renderer), `MjpegView.kt`, `PtzControls.kt`, `LatestFrame.kt`.
+  Live: `ui/cameras/LiveView.kt` (MSE player + MJPEG fallback, last picture until the video shows), `LiveSessions.kt` (players per
+  go2rtc stream, kept 10 s after the last view), `ZoomBox.kt` (full screen pinch zoom), `Talkback.kt` (two-way audio: WebRTC TalkSession, TalkController, TalkButton), `FlacAudioRenderer.kt` (own FLAC audio renderer), `MjpegView.kt`, `PtzControls.kt`, `LatestFrame.kt`.
   Timeline: `ui/timeline/TimelineScreen.kt` (camera screen's "Timeline" button): Canvas + gestures (pan/fling, pinch,
   tap, playhead drag), inline player via `rememberFrigatePlayer(url, startMs, key)`.
   Tests: `app/src/test` (Robolectric UI tests against `FakeFrigateServer`, screenshot tests, worker test).
@@ -27,7 +28,7 @@ merge. Component names use the namespace, never `context.packageName`.
 - JDK 21 is required (`export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; JDK 25 here has no javac toolchain
   capability for AGP). SDK at `/opt/android-sdk` via `local.properties` (not committed).
 - On the dev LXC wrap heavy jobs: `heavy ./gradlew …` (capped CPU/RAM).
-- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (104 tests; 5 skipped: the live one without a server, screenshots unless recording).
+- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (118 tests; 5 skipped: the live one without a server, screenshots unless recording).
 - Live tests: `eval "$(scripts/dev-frigate.sh up)"` (Frigate `stable` on https://127.0.0.1:18971, two looping test
   cameras, admin password from its first-start log, cert fingerprint exported), rerun `:core:test`.
   `scripts/dev-frigate.sh down` removes it. The image is ~9 GB on disk: remove it when done if disk is tight.
@@ -82,6 +83,9 @@ Losing the keystore means users must uninstall to update.
   `LiveSocketsTest` and `AppUiTest.ptzHoldMovesAndReleaseStops` (fake server), not by the e2e run.
 - Grid cards are clickable Cards: their inner test tags are merged away (Robolectric/UI Automator see only
   `camera_<name>`). The grid's go2rtc stream is the camera's last `live.streams` entry.
+- A live player lives in `LiveSessions`, not in the view: never release it from a view, and touch it only on the main
+  thread (sessions run in the composition's scope). Robolectric can't decode video, so `FakeFrigateServer.mseAvailable`
+  opens the socket and never answers; tests count sockets (`mseOpened`, `mseOpen`) instead of looking for frames.
 - Don't remove `LiveRenderersFactory`/`FlacAudioRenderer` in favour of MediaCodec: Android's FLAC decoder can't play
   go2rtc's camera audio (the view went black with sound on in 1.2.0). FLAC fixtures in `core/src/test/resources/flac`
   are ffmpeg-made tones/noise with ffmpeg's decode as `.pcm`.

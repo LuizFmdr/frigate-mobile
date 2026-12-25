@@ -127,7 +127,7 @@ fun CameraScreen(
         FullscreenEffect { fullscreen = false }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             ZoomBox(Modifier.fillMaxSize().keepScreenOn().testTag("zoom")) {
-                LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize())
+                LiveView(camera, go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize())
             }
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)) {
                 talk?.let { TalkButton(it, overlay = true) }
@@ -172,7 +172,7 @@ fun CameraScreen(
             }
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 item {
-                    LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio).keepScreenOn())
+                    LiveView(camera, go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio).keepScreenOn())
                 }
                 if (settings.liveQuality.full && streams.size > 1) {
                     item {

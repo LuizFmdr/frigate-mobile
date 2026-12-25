@@ -268,6 +268,31 @@ class AppUiTest {
         assertTrue(frigate.requests.any { it == "GET /live/mse/api/ws" })
     }
 
+    /**
+     * A quick look at another tab or at a camera doesn't cut the grid's live streams: they carry on with the same
+     * connection, and the camera screen plays the grid's stream when it is the same one.
+     */
+    @Test fun liveStreamsCarryOnAcrossAQuickVisitElsewhere() {
+        frigate.mseAvailable = true
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(10_000) { frigate.mseOpen("front") == 1 && frigate.mseOpen("garage") == 1 }
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForTag("review_list")
+        Thread.sleep(1_500)
+        compose.waitForIdle()
+        assertEquals("streams stay connected for a moment", 1, frigate.mseOpen("front"))
+        assertEquals(1, frigate.mseOpen("garage"))
+        compose.onNodeWithTag("tab_cameras").performClick()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("live")
+        Thread.sleep(500)
+        compose.waitForIdle()
+        assertEquals("no stream was connected twice", listOf("front", "garage"), frigate.mseOpened.sorted())
+    }
+
     @Test fun gridPlaysLiveOnMobileDataOnlyWhenAllowed() {
         setMetered(true)
         start()
