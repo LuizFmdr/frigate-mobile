@@ -49,6 +49,7 @@ import io.github.revocx35.frigatemobile.ui.components.EmptyBox
 import io.github.revocx35.frigatemobile.ui.components.LoadContent
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import io.github.revocx35.frigatemobile.ui.components.rememberLoader
+import io.github.revocx35.frigatemobile.ui.components.rememberMetered
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 import io.github.revocx35.frigatemobile.ui.theme.LocalStatusColors
 import kotlinx.coroutines.async
@@ -67,6 +68,8 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
         }
     }
     var tick by remember { mutableLongStateOf(0L) }
+    val metered = rememberMetered()
+    val live = settings.liveQuality.full && settings.liveGrid && (settings.liveGridOnMetered || !metered)
 
     Scaffold(
         topBar = {
@@ -97,7 +100,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
                     modifier = Modifier.fillMaxSize().testTag("cameras"),
                 ) {
                     items(cameras, key = { it.name }) { cam ->
-                        CameraCard(cam, settings, online = data.stats?.cameras?.firstOrNull { it.name == cam.name }?.online, tick = tick) { onOpen(cam.name) }
+                        CameraCard(cam, live, online = data.stats?.cameras?.firstOrNull { it.name == cam.name }?.online, tick = tick) { onOpen(cam.name) }
                     }
                 }
             }
@@ -106,7 +109,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun CameraCard(cam: CameraInfo, settings: AppSettings, online: Boolean?, tick: Long, onClick: () -> Unit) {
+private fun CameraCard(cam: CameraInfo, live: Boolean, online: Boolean?, tick: Long, onClick: () -> Unit) {
     val conn = LocalConnection.current
     val status = LocalStatusColors.current
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("camera_${cam.name}")) {
@@ -115,7 +118,7 @@ private fun CameraCard(cam: CameraInfo, settings: AppSettings, online: Boolean?,
                 // `tick` changes on pull-to-refresh: restart the stream / polling at once.
                 androidx.compose.runtime.key(tick) {
                     val stills: @Composable () -> Unit = { LatestFrame(cam.name, FRAME_HEIGHT, cam.title, Modifier.fillMaxSize(), intervalMs = REFRESH_MS) }
-                    val stream = gridStream(cam).takeIf { settings.liveGrid && settings.liveQuality.full }
+                    val stream = gridStream(cam).takeIf { live }
                     if (stream != null) {
                         LiveView(
                             go2rtcStream = stream,

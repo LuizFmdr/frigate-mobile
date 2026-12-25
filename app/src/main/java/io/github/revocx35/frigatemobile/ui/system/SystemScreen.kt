@@ -126,6 +126,15 @@ fun SystemScreen(graph: AppGraph) {
                     Switch(checked = settings.liveGrid, onCheckedChange = { on -> graph.settings.update { it.copy(liveGrid = on) } }, modifier = Modifier.testTag("live_grid_switch"))
                 },
             )
+            if (settings.liveGrid) {
+                ListItem(
+                    headlineContent = { Text("Live grid on mobile data") },
+                    supportingContent = { Text("Off: still frames while the phone is on mobile data or a metered network.") },
+                    trailingContent = {
+                        Switch(checked = settings.liveGridOnMetered, onCheckedChange = { on -> graph.settings.update { it.copy(liveGridOnMetered = on) } }, modifier = Modifier.testTag("live_grid_metered_switch"))
+                    },
+                )
+            }
             ListItem(
                 headlineContent = { Text("Show detection boxes") }, supportingContent = { Text("MJPEG live view only") },
                 trailingContent = { Switch(checked = settings.showBoxes, onCheckedChange = { on -> graph.settings.update { it.copy(showBoxes = on) } }) },

@@ -107,6 +107,7 @@ class FakeFrigateServer {
                     path.startsWith("/api/go2rtc/streams/") -> json("""{"producers":[{"url":"rtsp://cam/1","medias":["video, recvonly, H264"]}]}""")
                     path == "/api/front/ptz/info" -> json("""{"name":"front","features":["pt","zoom"],"presets":["door"],"profiles":[]}""")
                     path.endsWith("/ptz/info") -> json("{}")
+                    path.startsWith("/api/camera/") -> json("""{"success":true}""")
                     path == "/api/version" -> MockResponse.Builder().code(200).body("0.18.3-a19e23a").build()
                     path == "/api/profile" -> json(fixture("profile.json"))
                     path == "/api/config" -> json(fixture("config.json").let { c ->
