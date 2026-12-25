@@ -5,6 +5,14 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.revocx35.frigatemobile.ui.components.Group
+import io.github.revocx35.frigatemobile.ui.components.groupItemColors
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,107 +84,158 @@ fun SystemScreen(graph: AppGraph) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).testTag("system")) {
-            SectionTitle("Server")
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("system")) {
+            SectionTitle("Server", inset = true)
             when (val s = loader.state) {
-                Load.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-                is Load.Failed -> ListItem(headlineContent = { Text(s.message) }, leadingContent = { Icon(AppIcons.Error, null) })
+                Load.Loading -> Group { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
+                is Load.Failed -> Group { ListItem(headlineContent = { Text(s.message) }, leadingContent = { Icon(AppIcons.Error, null) }, colors = groupItemColors()) }
                 is Load.Ok -> StatsSection(s.value)
             }
 
-            SectionTitle("Notifications")
-            ListItem(
-                headlineContent = { Text("Alert notifications") },
-                supportingContent = { Text("Checks for new unreviewed alerts about every 15 minutes") },
-                leadingContent = { Icon(AppIcons.Notifications, null) },
-                trailingContent = {
-                    Switch(
-                        checked = settings.alertNotifications,
-                        onCheckedChange = { on ->
-                            if (!on) {
-                                graph.settings.update { it.copy(alertNotifications = false) }
-                                AlertWorker.cancel(context)
-                            } else if (Build.VERSION.SDK_INT >= 33 && !AlertWorker.canNotify(context)) {
-                                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                enableNotifications(graph)
-                            }
+            SectionTitle("Notifications", inset = true)
+            Group {
+                ListItem(
+                    headlineContent = { Text("Alert notifications") },
+                    supportingContent = { Text("Checks for new unreviewed alerts about every 15 minutes") },
+                    leadingContent = { Icon(AppIcons.Notifications, null) },
+                    trailingContent = {
+                        Switch(
+                            checked = settings.alertNotifications,
+                            onCheckedChange = { on ->
+                                if (!on) {
+                                    graph.settings.update { it.copy(alertNotifications = false) }
+                                    AlertWorker.cancel(context)
+                                } else if (Build.VERSION.SDK_INT >= 33 && !AlertWorker.canNotify(context)) {
+                                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    enableNotifications(graph)
+                                }
+                            },
+                            modifier = Modifier.testTag("notifications_switch"),
+                        )
+                    },
+                    colors = groupItemColors(),
+                )
+                if (settings.alertNotifications) {
+                    ListItem(
+                        headlineContent = { Text("Also notify about detections") },
+                        leadingContent = { Icon(AppIcons.Detect, null) },
+                        trailingContent = {
+                            Switch(checked = settings.notifyDetections, onCheckedChange = { on -> graph.settings.update { it.copy(notifyDetections = on) } })
                         },
-                        modifier = Modifier.testTag("notifications_switch"),
+                        colors = groupItemColors(),
                     )
-                },
-            )
-            if (settings.alertNotifications) {
+                }
+            }
+
+            SectionTitle("Live view", inset = true)
+            Group {
+                ChoiceItem("Quality", settings.liveQuality.label, LiveQuality.entries.map { it.label }, AppIcons.Hd) { i ->
+                    graph.settings.update { it.copy(liveQuality = LiveQuality.entries[i]) }
+                }
                 ListItem(
-                    headlineContent = { Text("Also notify about detections") },
+                    headlineContent = { Text("Live camera grid") },
+                    supportingContent = { Text("Cameras play live on the home screen (sub stream). Off: a still frame every 2 s, less data.") },
+                    leadingContent = { Icon(AppIcons.Grid, null) },
                     trailingContent = {
-                        Switch(checked = settings.notifyDetections, onCheckedChange = { on -> graph.settings.update { it.copy(notifyDetections = on) } })
+                        Switch(checked = settings.liveGrid, onCheckedChange = { on -> graph.settings.update { it.copy(liveGrid = on) } }, modifier = Modifier.testTag("live_grid_switch"))
                     },
+                    colors = groupItemColors(),
+                )
+                if (settings.liveGrid) {
+                    ListItem(
+                        headlineContent = { Text("Live grid on mobile data") },
+                        supportingContent = { Text("Off: still frames while the phone is on mobile data or a metered network.") },
+                        leadingContent = { Icon(AppIcons.Speed, null) },
+                        trailingContent = {
+                            Switch(checked = settings.liveGridOnMetered, onCheckedChange = { on -> graph.settings.update { it.copy(liveGridOnMetered = on) } }, modifier = Modifier.testTag("live_grid_metered_switch"))
+                        },
+                        colors = groupItemColors(),
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("Show detection boxes") },
+                    supportingContent = { Text("MJPEG live view only") },
+                    leadingContent = { Icon(AppIcons.Detect, null) },
+                    trailingContent = { Switch(checked = settings.showBoxes, onCheckedChange = { on -> graph.settings.update { it.copy(showBoxes = on) } }) },
+                    colors = groupItemColors(),
                 )
             }
 
-            SectionTitle("Live view")
-            ChoiceItem("Quality", settings.liveQuality.label, LiveQuality.entries.map { it.label }) { i ->
-                graph.settings.update { it.copy(liveQuality = LiveQuality.entries[i]) }
-            }
-            ListItem(
-                headlineContent = { Text("Live camera grid") },
-                supportingContent = { Text("Cameras play live on the home screen (sub stream). Off: a still frame every 2 s, less data.") },
-                trailingContent = {
-                    Switch(checked = settings.liveGrid, onCheckedChange = { on -> graph.settings.update { it.copy(liveGrid = on) } }, modifier = Modifier.testTag("live_grid_switch"))
-                },
-            )
-            if (settings.liveGrid) {
+            SectionTitle("Appearance", inset = true)
+            Group {
                 ListItem(
-                    headlineContent = { Text("Live grid on mobile data") },
-                    supportingContent = { Text("Off: still frames while the phone is on mobile data or a metered network.") },
-                    trailingContent = {
-                        Switch(checked = settings.liveGridOnMetered, onCheckedChange = { on -> graph.settings.update { it.copy(liveGridOnMetered = on) } }, modifier = Modifier.testTag("live_grid_metered_switch"))
+                    headlineContent = { Text("Theme") },
+                    leadingContent = { Icon(AppIcons.DarkMode, null) },
+                    supportingContent = {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            ThemeMode.entries.forEachIndexed { i, mode ->
+                                SegmentedButton(
+                                    selected = settings.theme == mode,
+                                    onClick = { graph.settings.update { it.copy(theme = mode) } },
+                                    shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                                    label = { Text(mode.label, maxLines = 1) },
+                                    modifier = Modifier.testTag("theme_${mode.name}"),
+                                )
+                            }
+                        }
                     },
+                    colors = groupItemColors(),
                 )
-            }
-            ListItem(
-                headlineContent = { Text("Show detection boxes") }, supportingContent = { Text("MJPEG live view only") },
-                trailingContent = { Switch(checked = settings.showBoxes, onCheckedChange = { on -> graph.settings.update { it.copy(showBoxes = on) } }) },
-            )
-            ChoiceItem("Theme", settings.theme.label, ThemeMode.entries.map { it.label }) { i ->
-                graph.settings.update { it.copy(theme = ThemeMode.entries[i]) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ListItem(
+                        headlineContent = { Text("Colors from wallpaper") },
+                        supportingContent = { Text("Off: Frigate Mobile's own blue and slate colors") },
+                        leadingContent = { Icon(AppIcons.Palette, null) },
+                        trailingContent = {
+                            Switch(checked = settings.wallpaperColors, onCheckedChange = { on -> graph.settings.update { it.copy(wallpaperColors = on) } }, modifier = Modifier.testTag("wallpaper_colors_switch"))
+                        },
+                        colors = groupItemColors(),
+                    )
+                }
             }
 
-            SectionTitle("App icon")
+            SectionTitle("App icon", inset = true)
             AppIconSection(graph)
 
-            SectionTitle("Account")
+            SectionTitle("Account", inset = true)
             val account = conn.account
-            ListItem(
-                headlineContent = { Text(if (account.authDisabled) "No sign-in (authentication off)" else account.user) },
-                supportingContent = { Text("${account.server} · ${account.role}") },
-                leadingContent = { Icon(AppIcons.Person, null) },
-            )
-            graph.trust.pinned?.let { cert ->
+            Group {
                 ListItem(
-                    headlineContent = { Text("Trusted certificate: ${ServerTrust.commonName(cert)}") },
-                    supportingContent = { Text("SHA-256 " + ServerTrust.sha256(cert), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },
-                    leadingContent = { Icon(AppIcons.Shield, null) },
+                    headlineContent = { Text(if (account.authDisabled) "No sign-in (authentication off)" else account.user) },
+                    supportingContent = { Text("${account.role.replaceFirstChar { it.uppercase() }} on ${account.server}") },
+                    leadingContent = { Icon(AppIcons.Person, null) },
+                    colors = groupItemColors(),
+                )
+                graph.trust.pinned?.let { cert ->
+                    ListItem(
+                        headlineContent = { Text("Trusted certificate: ${ServerTrust.commonName(cert)}") },
+                        supportingContent = { Text("SHA-256 " + ServerTrust.sha256(cert), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },
+                        leadingContent = { Icon(AppIcons.Shield, null) },
+                        colors = groupItemColors(),
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("Sign out", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(AppIcons.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                    colors = groupItemColors(),
+                    modifier = Modifier.clickable { confirmSignOut = true }.testTag("sign_out"),
                 )
             }
-            ListItem(
-                headlineContent = { Text("Sign out") },
-                leadingContent = { Icon(AppIcons.Logout, null, tint = MaterialTheme.colorScheme.error) },
-                modifier = Modifier.clickable { confirmSignOut = true }.testTag("sign_out"),
-            )
-            HorizontalDivider()
-            ListItem(
-                headlineContent = { Text("Frigate Mobile ${BuildConfig.VERSION_NAME}") },
-                supportingContent = { Text("Unofficial client for Frigate NVR. Open source, MIT license.") },
-                leadingContent = { AppLogo(graph, 24.dp) },
-            )
+            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppLogo(graph, 32.dp)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text("Frigate Mobile ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
+                    Text("Unofficial client for Frigate NVR. Open source, MIT license.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
+            icon = { Icon(AppIcons.Logout, null) },
             title = { Text("Sign out?") },
             text = { Text("The app forgets the session and the saved password. Notifications stop.") },
             confirmButton = { TextButton(onClick = { confirmSignOut = false; graph.signOut() }, modifier = Modifier.testTag("confirm_sign_out")) { Text("Sign out") } },
@@ -191,78 +250,90 @@ private fun enableNotifications(graph: AppGraph) {
     AlertWorker.schedule(graph.context)
 }
 
+/** Frigate's health: version and uptime, load, detectors, GPUs and storage; then each camera's frame rate. */
 @Composable
 private fun StatsSection(s: FrigateStats) {
     val status = LocalStatusColors.current
     val updateAvailable = s.latestVersion != null && s.version != null && !s.version!!.startsWith(s.latestVersion!!)
-    ListItem(
-        headlineContent = { Text("Frigate ${s.version ?: "?"}") },
-        supportingContent = {
-            Text(
-                listOfNotNull(
-                    s.uptimeSeconds?.let { "up ${formatUptime(it)}" },
-                    s.latestVersion?.takeIf { updateAvailable }?.let { "update available: $it" },
-                ).joinToString(" · "),
+    Group {
+        ListItem(
+            headlineContent = { Text("Frigate ${s.version ?: "?"}") },
+            supportingContent = s.uptimeSeconds?.let { { Text("Up ${formatUptime(it)}") } },
+            leadingContent = { Icon(AppIcons.Server, null) },
+            trailingContent = if (updateAvailable) {
+                { Text("${s.latestVersion} available", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            } else null,
+            colors = groupItemColors(),
+        )
+        if (s.cpuPercent != null || s.memPercent != null) {
+            ListItem(
+                headlineContent = { Text("Load") },
+                supportingContent = { Text(listOfNotNull(s.cpuPercent?.let { "CPU ${pct(it)}" }, s.memPercent?.let { "memory ${pct(it)}" }).joinToString(", ")) },
+                leadingContent = { Icon(AppIcons.Speed, null) },
+                colors = groupItemColors(),
             )
-        },
-        leadingContent = { Icon(AppIcons.Server, null) },
-    )
-    if (s.cpuPercent != null || s.memPercent != null) {
-        ListItem(
-            headlineContent = { Text("Load") },
-            supportingContent = {
-                Text(listOfNotNull(s.cpuPercent?.let { "CPU ${pct(it)}" }, s.memPercent?.let { "memory ${pct(it)}" }).joinToString(" · "))
-            },
-            leadingContent = { Icon(AppIcons.Speed, null) },
-        )
+        }
+        s.detectors.forEach { d ->
+            ListItem(
+                headlineContent = { Text("Detector ${d.name}") },
+                supportingContent = { Text(formatDecimal("%.1f ms inference", d.inferenceMs)) },
+                leadingContent = { Icon(AppIcons.Memory, null) },
+                colors = groupItemColors(),
+            )
+        }
+        s.gpus.forEach { g ->
+            ListItem(
+                headlineContent = { Text(g.name) },
+                supportingContent = { Text(listOfNotNull(g.gpuPercent?.let { "GPU ${pct(it)}" }, g.memPercent?.let { "memory ${pct(it)}" }).joinToString(", ")) },
+                leadingContent = { Icon(AppIcons.Memory, null) },
+                colors = groupItemColors(),
+            )
+        }
+        s.storage.forEach { st ->
+            ListItem(
+                headlineContent = { Text(st.path) },
+                supportingContent = {
+                    Column {
+                        Text("${formatMb(st.used)} of ${formatMb(st.total)}")
+                        LinearProgressIndicator(progress = { st.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    }
+                },
+                leadingContent = { Icon(AppIcons.Storage, null) },
+                colors = groupItemColors(),
+            )
+        }
     }
-    s.detectors.forEach { d ->
-        ListItem(
-            headlineContent = { Text("Detector ${d.name}") },
-            supportingContent = { Text(formatDecimal("%.1f ms inference", d.inferenceMs)) },
-            leadingContent = { Icon(AppIcons.Memory, null) },
-        )
-    }
-    s.gpus.forEach { g ->
-        ListItem(
-            headlineContent = { Text(g.name) },
-            supportingContent = { Text(listOfNotNull(g.gpuPercent?.let { "GPU ${pct(it)}" }, g.memPercent?.let { "memory ${pct(it)}" }).joinToString(" · ")) },
-            leadingContent = { Icon(AppIcons.Memory, null) },
-        )
-    }
-    s.storage.forEach { st ->
-        ListItem(
-            headlineContent = { Text(st.path) },
-            supportingContent = {
-                Column {
-                    Text("${formatMb(st.used)} of ${formatMb(st.total)}")
-                    LinearProgressIndicator(progress = { st.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                }
-            },
-            leadingContent = { Icon(AppIcons.Storage, null) },
-        )
-    }
-    s.cameras.forEach { c ->
-        ListItem(
-            headlineContent = { Text(c.name) },
-            supportingContent = {
-                Text(
-                    if (c.online) formatDecimal("%.1f fps · detection %.1f fps", c.cameraFps, c.detectionFps)
-                    else "No frames received",
+    if (s.cameras.isNotEmpty()) {
+        SectionTitle("Cameras", inset = true)
+        Group {
+            s.cameras.forEach { c ->
+                ListItem(
+                    headlineContent = { Text(c.name) },
+                    supportingContent = {
+                        Text(if (c.online) formatDecimal("%.1f fps, detecting at %.1f fps", c.cameraFps, c.detectionFps) else "No frames received")
+                    },
+                    leadingContent = { Icon(AppIcons.Videocam, if (c.online) "Online" else "Offline", tint = if (c.online) status.online else status.offline) },
+                    colors = groupItemColors(),
                 )
-            },
-            leadingContent = { Icon(AppIcons.Videocam, null, tint = if (c.online) status.online else status.offline) },
-        )
+            }
+        }
     }
 }
 
 private fun pct(v: Double) = String.format(Locale.getDefault(), "%.0f%%", v)
 
 @Composable
-private fun ChoiceItem(title: String, value: String, options: List<String>, onPick: (Int) -> Unit) {
+private fun ChoiceItem(title: String, value: String, options: List<String>, icon: ImageVector, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ListItem(headlineContent = { Text(title) }, supportingContent = { Text(value) }, modifier = Modifier.clickable { open = true })
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = { Text(value) },
+            leadingContent = { Icon(icon, null) },
+            trailingContent = { Icon(AppIcons.ExpandMore, null) },
+            colors = groupItemColors(),
+            modifier = Modifier.clickable { open = true },
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
         }

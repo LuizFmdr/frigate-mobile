@@ -57,7 +57,7 @@ application id, so it installs next to the original and shares no data with it. 
 - **Camera switches (admins):** object detection, recording, snapshots and audio detection (needs Frigate 0.17+,
   which added the REST endpoint for them). Switching recording off asks first.
 - **System:** Frigate version and update notice, uptime, detector inference speed, CPU/GPU load, storage use and
-  per-camera FPS.
+  per-camera FPS, then the settings, in groups.
 - **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked about every 15
   minutes (Android can delay this to save battery). Thumbnails are hidden on the lock screen. The app tells you when
   the checks stop, because the session ended or the server's certificate changed.

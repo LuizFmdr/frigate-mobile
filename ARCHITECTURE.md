@@ -45,7 +45,7 @@ app/
   ui/recordings       per-camera days of hour tiles (events, motion, length recorded)
   ui/timeline         per-camera activity timeline under an inline recording player: yellow playhead line, pinch zoom
   ui/player           ExoPlayer (Media3) through the session's OkHttp client; software-decoder retry
-  ui/system           stats, settings, account, sign out
+  ui/system           stats, settings, account, sign out, in rounded groups
 ```
 
 ## 2. Data flow

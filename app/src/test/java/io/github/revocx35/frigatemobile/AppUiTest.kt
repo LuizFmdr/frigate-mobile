@@ -459,6 +459,21 @@ class AppUiTest {
         compose.waitUntil(5_000) { graph.appIcon.enabledAlias() == ".LauncherDefault" }
     }
 
+    /** Material You stays the default; the app's own colors are one switch away, and the screen stays where it is. */
+    @Test fun ownColorsCanReplaceWallpaperColors() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        assertTrue(graph.settings.settings.value.wallpaperColors)
+        compose.onNodeWithTag("tab_system").performClick()
+        compose.waitForTag("wallpaper_colors_switch")
+        compose.onNodeWithTag("wallpaper_colors_switch").performScrollTo().assertIsOn().performClick()
+        compose.waitUntil(5_000) { !graph.settings.settings.value.wallpaperColors }
+        // Still on System: changing the colors must not rebuild the screens below the theme.
+        compose.onNodeWithTag("theme_Dark").performScrollTo().performClick()
+        compose.waitUntil(5_000) { graph.settings.settings.value.theme == io.github.revocx35.frigatemobile.data.ThemeMode.Dark }
+    }
+
     @Test fun signOutForgetsSecrets() {
         start()
         signInAndTrust()
