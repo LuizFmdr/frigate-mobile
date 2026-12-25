@@ -6,7 +6,7 @@ Frigate server's API directly, with no cloud service in between and no tracking.
 
 This is a fork of [revocx35/frigate-mobile](https://github.com/revocx35/frigate-mobile) 1.5.0. It has its own
 application id, so it installs next to the original and shares no data with it. The
-[changelog](fastlane/metadata/android/en-US/changelogs/10.txt) lists what is different.
+[changelog](fastlane/metadata/android/en-US/changelogs/11.txt) lists what is different.
 
 <p>
   <img src="docs/screenshots/cameras.png" width="200" alt="Cameras">
@@ -25,12 +25,16 @@ application id, so it installs next to the original and shares no data with it. 
 
 - **Cameras:** all cameras live (each camera's go2rtc sub stream, muted, only the cards on screen), or a still frame
   every 2 s for cameras without go2rtc, on mobile data, or with "Live camera grid" off; online status, recording and detection badges.
+  A card scrolled off and back, or the grid after a look at a camera or another tab, shows its picture at once and
+  the video carries on; a camera off screen for more than 10 s stops streaming. One column of big pictures or two of
+  smaller ones (more on wide screens); the Review tab shows how many alerts are unreviewed.
 - **Live view:** the camera's own stream through Frigate's go2rtc (full resolution and frame rate, optional sound:
   cameras' G.711 audio arrives as FLAC that Android can't decode, so the app decodes it itself, and raises the
   usually very quiet camera sound automatically),
   with a choice between the camera's streams (e.g. main/sub). Cameras without a go2rtc stream fall back to Frigate's
-  MJPEG feed (three quality levels, optional detection boxes). Full screen in landscape with pinch and double tap to
-  zoom; streams only while open.
+  MJPEG feed (three quality levels, optional detection boxes). The picture stays on screen while the switches and
+  activity below it scroll (beside them in landscape), so PTZ moves can be watched. Full screen in landscape with
+  pinch and double tap to zoom; streams while open and for 10 s after.
 - **Two-way audio:** tap the microphone on a camera with a speaker to talk through it, tap again to stop (like
   Frigate's web UI: WebRTC to go2rtc's backchannel). Shown when Frigate's go2rtc reports the camera can receive audio,
   e.g. a Tapo (`tapo://` source with the TP-Link cloud password), an XMeye/DVRIP camera (`dvrip://…?backchannel=1`) or
@@ -42,24 +46,25 @@ application id, so it installs next to the original and shares no data with it. 
 - **PTZ (ONVIF):** hold the arrows to pan/tilt, zoom in/out, go to presets; also as an overlay in full screen.
   Shown for cameras with `onvif` configured in Frigate.
 - **Review:** alerts and detections (Frigate 0.14+ review items), newest first, grouped by day, filtered to
-  unreviewed items and by camera, with unreviewed counts. "Mark all as reviewed".
+  unreviewed items and by camera, with unreviewed counts and large thumbnails that show the length. "Mark all as
+  reviewed".
 - **Review item:** plays the recording around the activity (seekable HLS), lists tracked objects with score, zones
   and snapshots, and marks the item reviewed, like the web UI.
 - **Timeline:** a camera's activity as a vertical timeline under a recording player, newest on top: motion bars,
   people in red, animals in yellow, other objects in blue, labelled. A yellow line marks the moment being played and
   moves with it; drag it or tap the timeline to jump; pinch or +/- to zoom (a minute to two days); scroll for older.
-- **Recordings:** a camera's recordings by day and hour; tap an hour to play it.
+- **Recordings:** a camera's recordings by day, one tile per hour with its events; tap an hour to play it.
 - **Camera switches (admins):** object detection, recording, snapshots and audio detection (needs Frigate 0.17+,
   which added the REST endpoint for them). Switching recording off asks first.
 - **System:** Frigate version and update notice, uptime, detector inference speed, CPU/GPU load, storage use and
-  per-camera FPS.
+  per-camera FPS, then the settings, in groups.
 - **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked about every 15
   minutes (Android can delay this to save battery). Thumbnails are hidden on the lock screen. The app tells you when
   the checks stop, because the session ended or the server's certificate changed.
 - **App icon:** the built-in camera or frigate-bird icon (changes the launcher icon), or your own image, shown
   in the app and addable to the home screen as a shortcut (Android doesn't let apps use an arbitrary image as their
   launcher icon).
-- Light/dark theme, Material You colors.
+- Light/dark theme; Material You colors from the wallpaper, or the app's own. A side rail in landscape and on tablets.
 
 ## Install
 

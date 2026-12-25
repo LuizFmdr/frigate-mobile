@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -35,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
@@ -127,35 +134,48 @@ fun <T> LoadContent(loader: Loader<T>, modifier: Modifier = Modifier, content: @
 
 @Composable
 fun ErrorBox(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
-    Column(
-        modifier.fillMaxSize().padding(32.dp).testTag("error"),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+    StateBox(
+        icon = AppIcons.Error,
+        iconColor = MaterialTheme.colorScheme.onErrorContainer,
+        iconBackground = MaterialTheme.colorScheme.errorContainer,
+        modifier = modifier.testTag("error"),
     ) {
-        Icon(AppIcons.Error, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.height(12.dp))
         Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         if (onRetry != null) {
-            Spacer(Modifier.height(16.dp))
-            FilledTonalButton(onClick = onRetry) { Text("Retry") }
+            Spacer(Modifier.height(20.dp))
+            FilledTonalButton(onClick = onRetry) {
+                Icon(AppIcons.Refresh, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Retry")
+            }
         }
     }
 }
 
 @Composable
 fun EmptyBox(icon: ImageVector, title: String, modifier: Modifier = Modifier, text: String? = null) {
+    StateBox(icon, MaterialTheme.colorScheme.onSecondaryContainer, MaterialTheme.colorScheme.secondaryContainer, modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (text != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** An icon in a tonal circle above a few centered lines: empty lists and errors. */
+@Composable
+private fun StateBox(icon: ImageVector, iconColor: Color, iconBackground: Color, modifier: Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (text != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Box(Modifier.size(72.dp).background(iconBackground, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = iconColor, modifier = Modifier.size(36.dp))
         }
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
     }
 }
 
@@ -201,13 +221,26 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier, icon: ImageVe
     }
 }
 
+/** A top bar title with a smaller second line, such as the camera a screen belongs to. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+fun ScreenTitle(title: String, subtitle: String?) {
+    Column {
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!subtitle.isNullOrBlank()) {
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A heading over a part of a screen; [inset] lines it up with the rows of a [Group] below it. */
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, inset: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+        modifier = modifier.fillMaxWidth().semantics { heading() }
+            .padding(start = if (inset) 32.dp else 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
     )
 }
 

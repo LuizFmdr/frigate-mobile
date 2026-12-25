@@ -24,23 +24,28 @@ app/
   data/AppGraph       manual DI: stores, trust, the one OkHttpClient per sign-in, Coil ImageLoader, sign-in/out
   data/AccountStore   the account (SharedPreferences, no backup); token + password encrypted (Secrets.kt)
   data/ServerTrust    X509 trust manager + hostname verifier: system CAs, plus one pinned certificate per host
-  data/SettingsStore  theme, live quality, live grid (also on metered networks), boxes, notifications, last notified
-                      review time
+  data/SettingsStore  theme, colors (wallpaper or the app's own), grid columns, live quality, live grid (also on
+                      metered networks), boxes, notifications, last notified review time
   data/AlertWorker    WorkManager job: polls /api/review for new alerts, posts notifications, also when checks stop
   data/AppIcon        icon choice: enables one launcher <activity-alias> (.LauncherDefault/.LauncherBird); custom
                       image stored in filesDir/logo (cropped square PNG, 20 MB input cap) + pinned shortcut
-  ui/AppRoot          login vs. main shell, Navigation Compose routes, dialog for a changed certificate
-  ui/components       Common (loader, formatting), CertificateDialog (sign-in and changed certificate), Metered
-  ui/cameras          grid (live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
-                      LatestFrame fallback: latest.jpg polled every 2 s through the session client, last frame kept
-                      per camera in Connection.frames), camera screen (LiveView: MSE player with MJPEG fallback, stream
-                      chips, mute; ZoomBox: pinch zoom in full screen; Talkback: two-way audio; PtzControls;
-                      switches; activity)
+  ui/AppRoot          login vs. main shell (short bottom bar, or a rail from 600 dp wide, with the count of
+                      unreviewed alerts on Review), Navigation Compose routes, dialog for a changed certificate
+  ui/components       Common (loader, formatting, empty/error states), Pictures (caption and state light on camera
+                      pictures, Group), CertificateDialog (sign-in and changed certificate), Metered
+  ui/cameras          grid (one or two columns; live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
+                      LatestFrame fallback: latest.jpg polled every 2 s through the session client), camera screen
+                      (picture pinned at the top, or at the side in landscape; LiveView: MSE player with MJPEG
+                      fallback; control row under it: stream choice, talk, sound, full screen; ZoomBox: pinch zoom in full
+                      screen; Talkback: two-way audio; PtzControls; switches; activity). LiveSessions: one player per
+                      go2rtc stream, shared by the views that show it and kept 10 s after the last one goes. Each
+                      camera's newest picture (still frame or a copy of the live video) is kept in Connection.frames
+                      (LRU, 24 MB) and shown at once when the camera comes back on screen
   ui/review           review queue + review item (HLS playback, tracked objects, snapshots)
-  ui/recordings       per-camera day/hour list
+  ui/recordings       per-camera days of hour tiles (events, motion, length recorded)
   ui/timeline         per-camera activity timeline under an inline recording player: yellow playhead line, pinch zoom
   ui/player           ExoPlayer (Media3) through the session's OkHttp client; software-decoder retry
-  ui/system           stats, settings, account, sign out
+  ui/system           stats, settings, account, sign out, in rounded groups
 ```
 
 ## 2. Data flow
@@ -131,7 +136,8 @@ app/
   (checked on the owner's Tapo C212, 2026-11-20). Android's `c2.android.flac.decoder` rejects it (emulator:
   `CodecException 0x80000000`; phones: black picture, since the audio track gates playback). So:
   - muted playback asks go2rtc for video codecs only (an audio track is also the playback clock);
-  - unmuting reconnects with audio codecs, and FLAC is played by `ui/cameras/FlacAudioRenderer.kt` (a Media3
+  - unmuting reconnects with audio codecs; muting again only turns the volume down (so leaving a camera with its sound
+    on doesn't cut its video in the grid), and the next connection asks for video only. FLAC is played by `ui/cameras/FlacAudioRenderer.kt` (a Media3
     `DecoderAudioRenderer`, put before the MediaCodec renderers by `LiveRenderersFactory`) using `core/FlacDecoder`
     (all subframe types; tested sample-exact against ffmpeg);
   - safety nets: an audio renderer error, no first frame within 10 s, or a position frozen for 3 s while playing
@@ -156,11 +162,29 @@ app/
 - **PTZ over Frigate's websocket** like the web UI (there's no REST endpoint): one `/ws` connection per camera
   screen, opened when the camera reports PTZ features, closed when leaving. Press-and-hold sends a move, release
   sends `STOP`.
+- **Look: the picture leads.** Material You colors by default; the app's own blue and slate palette behind a switch
+  (`wallpaper_colors`), also used before Android 12. Camera pictures fill their tiles, with the name, a state light
+  (green live, ring for a still picture, red offline) and the recording/detection marks on a scrim along the bottom
+  edge; nothing covers the top corners, where cameras burn in their clock. Overlays on video keep fixed `OnPicture`
+  colors in both themes. Times use tabular figures. The phone's own font (no bundled font: the app is mostly
+  pictures, and the system font follows the user's font and size choices).
 - **Live grid** (setting `live_grid`, default on, only with the Full live mode): every card on screen plays its
   camera's last `live.streams` entry (by convention the sub stream) muted. On a metered network it shows still frames
-  unless `live_grid_metered` is on: cameras with only a main stream can use several Mbps each. LazyVerticalGrid composes only visible
-  cards, so off-screen cameras use no data or decoders. go2rtc remuxes, so the server cost is small. Cameras without a
-  go2rtc stream show polled still frames instead of MJPEG (cheaper for Frigate).
+  unless `live_grid_metered` is on: cameras with only a main stream can use several Mbps each. go2rtc remuxes, so the
+  server cost is small. Cameras without a go2rtc stream show polled still frames instead of MJPEG (cheaper for Frigate).
+- **Live sessions outlive their card for 10 s.** LazyVerticalGrid disposes a card that scrolls off, and leaving the tab
+  or opening a camera disposes the whole grid; a new socket and player then took ~0.3-0.9 s (emulator, 100 ms RTT) of
+  black and spinner before the first frame. So the player belongs to `LiveSessions` (per connection, keyed by go2rtc
+  stream), not to the view: a view attaches its SurfaceView to the session's ExoPlayer, which keeps decoding into
+  Media3's placeholder surface while no view shows it, and the next view gets frames at once. A player draws on one
+  surface only, and during a back swipe the grid and the camera screen are both composed: the session gives the video to
+  the newest view and back to the older one when the newer leaves (swipe cancelled). The camera screen shares
+  the grid's session when it plays the same stream, and full screen no longer reconnects. A session nobody shows closes
+  after 10 s (`KEEP_MS`), so a camera that stays off screen uses no data or decoder; in the background all sessions stop
+  (those nobody shows close) and the shown ones restart on return. Until a view's surface has a frame, it shows the
+  camera's last picture: playing views copy their video with `PixelCopy` every 2 s (at most 640 px wide) into
+  `Connection.frames`, an LRU cache bounded at 24 MB, which the still-frame cards share. No spinner over a picture
+  younger than 10 s; an older one is dim under a spinner (`KeptPicture`), so it can't pass for what the camera sees now.
 - **Grid frames polled directly**, not through Coil: each card fetches `latest.jpg` every 2 s while visible and
   resumed, swaps the bitmap only after decoding (no flicker), so no image cache can pin an old frame.
 - **Recordings = HLS VOD** (Media3 ExoPlayer + OkHttp data source): instant start and seeking. If the hardware
@@ -209,7 +233,7 @@ Assets: the Frigate password, the session JWT (full access to cameras and record
 | Password kept longer than wanted | Stored only if "stay signed in" is checked; sign-out deletes token, password and cached images. Frigate JWTs can't be revoked server-side; they expire after `auth.session_length`. |
 | Brute force via the app | Frigate's server-side rate limit (`auth.failed_login_rate_limit`); the app shows 429 as "too many attempts" and never retries a failed login in a loop (one silent re-login per 401). |
 | Lock-screen exposure | Notification channel and notifications are `VISIBILITY_PRIVATE` with a public version without thumbnail. |
-| Live stream / PTZ abuse | Both websockets go through the session client (cookie only to the server, pinned TLS). Stream names come from Frigate's own config; Frigate checks role access to the stream and camera. Sockets exist only while a camera screen is resumed. |
+| Live stream / PTZ abuse | Both websockets go through the session client (cookie only to the server, pinned TLS). Stream names come from Frigate's own config; Frigate checks role access to the stream and camera. Sockets exist only while the app is in the foreground; a live stream closes 10 s after the last view of it goes away. |
 | Microphone misuse / eavesdropping on talk | RECORD_AUDIO asked on first tap; the mic is open only while the talk button is active and the screen is in the foreground (closed on ON_STOP/leave). Talk audio is DTLS-SRTP to the user's own go2rtc only; signaling is the authenticated, pinned websocket; Frigate checks the role may see the stream. |
 | Other apps on the phone | `MainActivity` is exported (launcher aliases need it): it keeps only a non-blank review id from an intent and drops the rest. |
 | CSRF | Not applicable to a native client; Frigate's `X-CSRF-TOKEN` header is sent on writes as Frigate requires. |

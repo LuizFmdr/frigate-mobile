@@ -77,7 +77,7 @@ fun PtzControls(
     val send: (PtzCommand) -> Unit = { cmd ->
         if (!socket.ptz(camera, cmd)) onError(socket.lastError?.toUserMessage() ?: "Couldn't reach Frigate to move the camera.")
     }
-    val buttonSize = if (overlay) 44.dp else 52.dp
+    val buttonSize = if (overlay) 48.dp else 52.dp
     Column(modifier.testTag("ptz"), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = if (overlay) Modifier else Modifier.fillMaxWidth()) {
             if (info.canMove) {

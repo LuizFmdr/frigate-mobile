@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,17 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,32 +35,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.revocx35.frigatemobile.core.CameraInfo
-import io.github.revocx35.frigatemobile.data.AppSettings
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import io.github.revocx35.frigatemobile.core.FrigateConfig
 import io.github.revocx35.frigatemobile.core.FrigateStats
+import io.github.revocx35.frigatemobile.data.AppSettings
+import io.github.revocx35.frigatemobile.data.SettingsStore
 import io.github.revocx35.frigatemobile.ui.components.EmptyBox
 import io.github.revocx35.frigatemobile.ui.components.LoadContent
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
+import io.github.revocx35.frigatemobile.ui.components.PictureCaption
+import io.github.revocx35.frigatemobile.ui.components.PictureShape
+import io.github.revocx35.frigatemobile.ui.components.PictureState
+import io.github.revocx35.frigatemobile.ui.components.RecordingMark
 import io.github.revocx35.frigatemobile.ui.components.rememberLoader
 import io.github.revocx35.frigatemobile.ui.components.rememberMetered
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
-import io.github.revocx35.frigatemobile.ui.theme.LocalStatusColors
+import io.github.revocx35.frigatemobile.ui.theme.OnPicture
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 data class CamerasData(val config: FrigateConfig, val stats: FrigateStats?)
 
-/** All cameras, playing live (go2rtc sub stream) or with a frame every two seconds, while the screen is visible. */
+/**
+ * All cameras as a wall of pictures, playing live (go2rtc sub stream) or with a frame every two seconds, while the
+ * screen is visible. One column of big pictures or two of smaller ones (more on wide screens).
+ */
 @Composable
-fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
+fun CamerasScreen(settings: AppSettings, store: SettingsStore, onOpen: (String) -> Unit) {
     val conn = LocalConnection.current
     val loader = rememberLoader(conn) {
         coroutineScope {
@@ -68,16 +74,26 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
         }
     }
     var tick by remember { mutableLongStateOf(0L) }
+    val liveSessions = LocalLiveSessions.current
     val metered = rememberMetered()
     val live = settings.liveQuality.full && settings.liveGrid && (settings.liveGridOnMetered || !metered)
+    val stillsOnData = settings.liveQuality.full && settings.liveGrid && !live
+    val twoUp = settings.gridColumns == 2
+    val refresh = { loader.refresh(); tick++; liveSessions.restartAll() }
+    val bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { Text("Cameras") },
                 actions = {
-                    IconButton(onClick = { loader.refresh(); tick++ }) { Icon(AppIcons.Refresh, "Refresh") }
+                    IconButton(onClick = { store.update { it.copy(gridColumns = if (twoUp) 1 else 2) } }, modifier = Modifier.testTag("grid_columns")) {
+                        Icon(if (twoUp) AppIcons.ViewAgenda else AppIcons.Grid, if (twoUp) "Show bigger pictures" else "Show more cameras at once")
+                    }
+                    IconButton(onClick = refresh) { Icon(AppIcons.Refresh, "Refresh") }
                 },
+                scrollBehavior = bar,
             )
         },
     ) { padding ->
@@ -89,18 +105,28 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
             }
             PullToRefreshBox(
                 isRefreshing = loader.refreshing,
-                onRefresh = { loader.refresh(); tick++ },
+                onRefresh = refresh,
                 modifier = Modifier.padding(padding).fillMaxSize(),
             ) {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 300.dp),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = GridCells.Adaptive(minSize = if (twoUp) 170.dp else 320.dp),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize().testTag("cameras"),
                 ) {
+                    if (stillsOnData) {
+                        item(key = "stills", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Still pictures while on mobile data. Live video on mobile data can be turned on in System.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     items(cameras, key = { it.name }) { cam ->
-                        CameraCard(cam, live, online = data.stats?.cameras?.firstOrNull { it.name == cam.name }?.online, tick = tick) { onOpen(cam.name) }
+                        CameraTile(cam, live, online = data.stats?.cameras?.firstOrNull { it.name == cam.name }?.online, tick = tick, compact = twoUp) { onOpen(cam.name) }
                     }
                 }
             }
@@ -108,61 +134,65 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
     }
 }
 
+/** A camera's picture with its name, state light and recording/detection marks along the bottom edge. */
 @Composable
-private fun CameraCard(cam: CameraInfo, live: Boolean, online: Boolean?, tick: Long, onClick: () -> Unit) {
-    val conn = LocalConnection.current
-    val status = LocalStatusColors.current
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("camera_${cam.name}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio)) {
-            if (cam.enabled) {
-                // `tick` changes on pull-to-refresh: restart the stream / polling at once.
-                androidx.compose.runtime.key(tick) {
-                    val stills: @Composable () -> Unit = { LatestFrame(cam.name, FRAME_HEIGHT, cam.title, Modifier.fillMaxSize(), intervalMs = REFRESH_MS) }
-                    val stream = gridStream(cam).takeIf { live }
-                    if (stream != null) {
-                        LiveView(
-                            go2rtcStream = stream,
-                            mjpegUrl = "",
-                            contentDescription = cam.title,
-                            muted = true,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                            placeholder = { conn.frames[cam.name]?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } },
-                            fallbackContent = stills,
-                        )
-                    } else {
-                        stills()
-                    }
-                }
+private fun CameraTile(cam: CameraInfo, live: Boolean, online: Boolean?, tick: Long, compact: Boolean, onClick: () -> Unit) {
+    val caption: @Composable BoxScope.(Boolean) -> Unit = { moving ->
+        PictureCaption(
+            cam.title,
+            state = when {
+                online == false || !cam.enabled -> PictureState.Offline
+                moving -> PictureState.Live
+                else -> PictureState.Still
+            },
+            compact = compact,
+            modifier = Modifier.align(Alignment.BottomStart),
+        ) {
+            val size = if (compact) 16.dp else 18.dp
+            if (online == false) Text("Offline", style = MaterialTheme.typography.labelMedium, color = OnPicture.content, modifier = Modifier.padding(end = 6.dp))
+            if (cam.record) RecordingMark(Modifier.padding(horizontal = 3.dp))
+            if (cam.detect) Icon(AppIcons.Detect, "Detecting", tint = OnPicture.content, modifier = Modifier.padding(horizontal = 3.dp).size(size))
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(cam.aspectRatio)
+            .clip(if (compact) MaterialTheme.shapes.medium else PictureShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClickLabel = "Open camera", onClick = onClick)
+            .testTag("camera_${cam.name}"),
+    ) {
+        if (cam.enabled) {
+            // `tick` changes on pull-to-refresh: poll at once (live streams restart through LiveSessions).
+            val stills: @Composable () -> Unit = {
+                androidx.compose.runtime.key(tick) { LatestFrame(cam.name, FRAME_HEIGHT, cam.title, Modifier.fillMaxSize(), intervalMs = REFRESH_MS) }
+            }
+            val stream = gridStream(cam).takeIf { live }
+            if (stream != null) {
+                LiveView(
+                    camera = cam.name,
+                    go2rtcStream = stream,
+                    mjpegUrl = "",
+                    contentDescription = cam.title,
+                    muted = true,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    fallbackContent = stills,
+                    overlay = caption,
+                )
             } else {
-                EmptyBox(AppIcons.Videocam, "Camera disabled")
+                stills()
+                caption(false)
             }
-            Surface(
-                color = Color.Black.copy(alpha = 0.55f),
-                contentColor = Color.White,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-            ) {
-                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (online != null) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (online) status.online else status.offline))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(cam.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        } else {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(AppIcons.Videocam, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.size(4.dp))
+                Text("Camera disabled", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (cam.record) Badge(AppIcons.Record, "Recording")
-                if (cam.detect) Badge(AppIcons.Detect, "Detecting")
-            }
+            caption(false)
         }
-    }
-}
-
-@Composable
-private fun Badge(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String) {
-    Surface(color = Color.Black.copy(alpha = 0.55f), contentColor = Color.White, shape = CircleShape) {
-        Icon(icon, description, modifier = Modifier.padding(4.dp).size(14.dp))
     }
 }
 
