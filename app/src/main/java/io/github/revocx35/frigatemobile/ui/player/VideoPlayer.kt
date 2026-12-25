@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,6 +54,7 @@ import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 /** An ExoPlayer and its last error. Hoisted so the same playback survives switching to full screen. */
 class FrigatePlayer(val exo: ExoPlayer) {
     var error by mutableStateOf<String?>(null)
+    var playing by mutableStateOf(false)
 }
 
 /**
@@ -82,6 +84,8 @@ fun rememberFrigatePlayer(url: String, startMs: Long = 0L, key: Any? = null): Fr
                 resumeAt,
             )
             exo.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) { p.playing = isPlaying }
+
                 override fun onPlayerError(e: PlaybackException) {
                     val decoderFailed = e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ||
                         (e is ExoPlaybackException && e.type == ExoPlaybackException.TYPE_RENDERER)
@@ -123,7 +127,7 @@ private fun softwareFirstSelector(): MediaCodecSelector = MediaCodecSelector { m
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayer(player: FrigatePlayer, modifier: Modifier = Modifier, onFullscreenToggle: ((Boolean) -> Unit)? = null) {
-    Box(modifier.background(Color.Black).testTag("player")) {
+    Box(modifier.background(Color.Black).testTag("player").then(if (player.playing) Modifier.keepScreenOn() else Modifier)) {
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {

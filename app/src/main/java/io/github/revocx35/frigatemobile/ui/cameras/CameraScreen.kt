@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.revocx35.frigatemobile.core.CameraFeature
@@ -123,7 +124,7 @@ fun CameraScreen(
     if (fullscreen) {
         FullscreenEffect { fullscreen = false }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize())
+            LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize().keepScreenOn())
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)) {
                 talk?.let { TalkButton(it, overlay = true) }
                 if (go2rtcStream != null) {
@@ -167,7 +168,7 @@ fun CameraScreen(
             }
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 item {
-                    LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio))
+                    LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio).keepScreenOn())
                 }
                 if (settings.liveQuality.full && streams.size > 1) {
                     item {
