@@ -15,7 +15,9 @@ merge. Component names use the namespace, never `context.packageName`.
   Tests: `core/src/test` (unit, MockWebServer over TLS, `LiveFrigateTest` against a real Frigate).
   Recorded Frigate 0.18.3 responses: `core/src/test/resources/fixtures/0.18.3/` (copied to `app/src/test/resources/fixtures/`).
 - `app/`: `data/` (AppGraph DI, AccountStore + Keystore cipher, ServerTrust pinning, Settings, AlertWorker),
-  `ui/` (screens per feature, `components/`: `Common.kt` loader/formatting, `CertificateDialog.kt`, `Metered.kt`; `theme/AppIcons.kt` generated).
+  `ui/` (screens per feature, `components/`: `Common.kt` loader, formatting, empty and error states, `Pictures.kt` picture captions, state light and
+  `Group` (rounded groups of rows), `CertificateDialog.kt`, `Metered.kt`; `theme/`: `Theme.kt` (Material You or the app's own colors, `OnPicture`
+  colors for overlays on video, `TabularNumbers`), `AppIcons.kt` generated).
   Live: `ui/cameras/LiveView.kt` (MSE player + MJPEG fallback, last picture until the video shows), `LiveSessions.kt` (players per
   go2rtc stream, kept 10 s after the last view), `ZoomBox.kt` (full screen pinch zoom), `Talkback.kt` (two-way audio: WebRTC TalkSession, TalkController, TalkButton), `FlacAudioRenderer.kt` (own FLAC audio renderer), `MjpegView.kt`, `PtzControls.kt`, `LatestFrame.kt`.
   Timeline: `ui/timeline/TimelineScreen.kt` (camera screen's "Timeline" button): Canvas + gestures (pan/fling, pinch,
@@ -81,7 +83,7 @@ Losing the keystore means users must uninstall to update.
   from user input; take it from `live.streams`.
 - PTZ has no REST API: it's `<camera>/ptz` on `/ws`. The dev Frigate has no ONVIF camera, so PTZ is covered by
   `LiveSocketsTest` and `AppUiTest.ptzHoldMovesAndReleaseStops` (fake server), not by the e2e run.
-- Grid cards are clickable Cards: their inner test tags are merged away (Robolectric/UI Automator see only
+- Grid tiles are clickable boxes: their inner test tags are merged away (Robolectric/UI Automator see only
   `camera_<name>`). The grid's go2rtc stream is the camera's last `live.streams` entry.
 - A live player lives in `LiveSessions`, not in the view: never release it from a view, and touch it only on the main
   thread (sessions run in the composition's scope). Robolectric can't decode video, so `FakeFrigateServer.mseAvailable`
@@ -109,6 +111,8 @@ Losing the keystore means users must uninstall to update.
 - PTZ taps: `MIN_MOVE_MS` (700) in `PtzControls.kt`; shorter moves are ignored by Tapo cameras.
 - The live setting is stored under `live_mode` (1.1.0+); the old `live_quality` key is ignored on purpose so 1.0.x
   users move to the full stream.
+- In `FrigateTheme`, read `LocalContext` outside the color `when`: read in one branch only, switching wallpaper colors reset
+  every screen to the Cameras tab (`ownColorsCanReplaceWallpaperColors`).
 - Compose dialogs are separate windows: their test tags are not resource ids for UI Automator; match by text.
 - Robolectric needs `WorkManagerTestInitHelper` (done in `TestApp`). Its phone starts on mobile data: call
   `setMetered(false)` when a test needs the live grid.

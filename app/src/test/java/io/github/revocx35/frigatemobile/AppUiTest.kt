@@ -293,6 +293,25 @@ class AppUiTest {
         assertEquals("no stream was connected twice", listOf("front", "garage"), frigate.mseOpened.sorted())
     }
 
+    /** The grid shows one column of big pictures or two of smaller ones, and remembers the choice. */
+    @Test fun gridColumnsAreRemembered() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithContentDescription("Show more cameras at once").performClick()
+        compose.waitUntil(5_000) { graph.settings.settings.value.gridColumns == 2 }
+        compose.onNodeWithContentDescription("Show bigger pictures").assertExists()
+        compose.onNodeWithTag("camera_garage").assertExists()
+    }
+
+    /** What happened is visible from any tab: the Review tab carries the count of unreviewed alerts. */
+    @Test fun reviewTabShowsUnreviewedAlerts() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("2 unreviewed alerts").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test fun gridPlaysLiveOnMobileDataOnlyWhenAllowed() {
         setMetered(true)
         start()

@@ -24,6 +24,7 @@ ICONS = {
     'ArrowUp': 'keyboard_arrow_up', 'ArrowDown': 'keyboard_arrow_down', 'ArrowLeft': 'keyboard_arrow_left',
     'ArrowRight': 'keyboard_arrow_right', 'ZoomIn': 'zoom_in', 'ZoomOut': 'zoom_out', 'VolumeUp': 'volume_up',
     'VolumeOff': 'volume_off', 'Ptz': 'control_camera', 'Bookmark': 'bookmark', 'Timeline': 'view_timeline',
+    'ViewAgenda': 'view_agenda', 'Palette': 'palette', 'DarkMode': 'dark_mode',
 }
 
 URL = 'https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/{}/default/24px.svg'

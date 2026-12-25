@@ -1,1 +1,3 @@
 Fixed: camera pictures no longer go black when you scroll the camera grid, switch tabs, look at a camera or come back to the app. The last picture shows at once and the live video carries on; a camera that stays off screen stops streaming after 10 seconds. Full screen live view no longer reconnects.
+
+New look: camera pictures fill the screen, with the name and a light that tells live from still. One or two columns of cameras. The Review tab shows how many alerts you haven't seen. A side rail in landscape and on tablets.

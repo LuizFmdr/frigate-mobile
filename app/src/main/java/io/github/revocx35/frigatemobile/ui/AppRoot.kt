@@ -7,8 +7,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +70,7 @@ fun AppRoot(graph: AppGraph, openReview: MutableStateFlow<String?>) {
     val settings by graph.settings.settings.collectAsState()
     val connection by graph.connection.collectAsState()
     val reason by graph.signedOutReason.collectAsState()
-    FrigateTheme(settings.theme) {
+    FrigateTheme(settings.theme, settings.wallpaperColors) {
       // Test tags double as resource ids, so UI Automator (scripts/e2e-release.py) can find elements.
       Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         val conn = connection
@@ -148,24 +163,66 @@ private fun MainNav(graph: AppGraph, conn: Connection, settings: AppSettings, op
     }
 }
 
+private data class MainTab(val label: String, val icon: ImageVector, val tag: String)
+
+private val mainTabs = listOf(
+    MainTab("Cameras", AppIcons.Videocam, "tab_cameras"),
+    MainTab("Review", AppIcons.Review, "tab_review"),
+    MainTab("System", AppIcons.Settings, "tab_system"),
+)
+
+/** The three main screens: a short bottom bar on phones, a rail at the side on wide screens (landscape, tablets). */
 @Composable
 private fun MainTabs(graph: AppGraph, settings: AppSettings, onOpenCamera: (String) -> Unit, onOpenReview: (String) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(AppIcons.Videocam, null) }, label = { Text("Cameras") }, modifier = Modifier.testTag("tab_cameras"))
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(AppIcons.Review, null) }, label = { Text("Review") }, modifier = Modifier.testTag("tab_review"))
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(AppIcons.Settings, null) }, label = { Text("System") }, modifier = Modifier.testTag("tab_system"))
+    val conn = LocalConnection.current
+    // Unreviewed alerts of the last 24 hours, on the Review tab: checked again whenever the tab changes.
+    var alerts by remember(conn) { mutableIntStateOf(0) }
+    LaunchedEffect(conn, tab) { runCatching { conn.client.reviewCounts() }.onSuccess { alerts = it.unreviewedAlerts } }
+    val content: @Composable () -> Unit = {
+        when (tab) {
+            0 -> CamerasScreen(settings, graph.settings, onOpen = onOpenCamera)
+            1 -> ReviewScreen(onOpen = onOpenReview)
+            else -> SystemScreen(graph)
+        }
+    }
+    val icon: @Composable (Int) -> Unit = { i ->
+        val t = mainTabs[i]
+        if (i == 1 && alerts > 0) {
+            BadgedBox(badge = {
+                Badge(Modifier.semantics { contentDescription = "$alerts unreviewed alerts" }) { Text(if (alerts > 99) "99+" else alerts.toString()) }
+            }) { Icon(t.icon, null) }
+        } else {
+            Icon(t.icon, null)
+        }
+    }
+    if (LocalConfiguration.current.screenWidthDp >= 600) {
+        Row(Modifier.fillMaxSize()) {
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                Spacer(Modifier.weight(1f))
+                mainTabs.forEachIndexed { i, t ->
+                    NavigationRailItem(
+                        selected = tab == i, onClick = { tab = i }, icon = { icon(i) }, label = { Text(t.label) },
+                        modifier = Modifier.padding(vertical = 4.dp).testTag(t.tag),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
-        },
-    ) { padding ->
-        // Consume only the bottom bar's inset: each tab's own TopAppBar still needs the status bar inset.
-        Box(Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
-            when (tab) {
-                0 -> CamerasScreen(settings, onOpen = onOpenCamera)
-                1 -> ReviewScreen(onOpen = onOpenReview)
-                else -> SystemScreen(graph)
+            Box(Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start))) { content() }
+        }
+    } else {
+        Scaffold(
+            bottomBar = {
+                ShortNavigationBar {
+                    mainTabs.forEachIndexed { i, t ->
+                        ShortNavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { icon(i) }, label = { Text(t.label) }, modifier = Modifier.testTag(t.tag))
+                    }
+                }
+            },
+        ) { padding ->
+            // Consume only the bottom bar's inset: each tab's own TopAppBar still needs the status bar inset.
+            Box(Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
+                content()
             }
         }
     }
