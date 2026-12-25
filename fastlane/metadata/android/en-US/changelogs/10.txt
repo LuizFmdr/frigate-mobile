@@ -1,0 +1,5 @@
+First version of this fork.
+
+Fixed: a Frigate restart or a short network drop no longer signs you out. A changed server certificate is shown with its new fingerprint and can be trusted without signing in again. Alert checks go on after an outage and tell you when they stop. The camera always stops when you let go of the PTZ buttons. The screen stays on while you watch. Full screen video is no longer stretched on Android 14.
+
+New: pinch or double tap to zoom the full screen live view. On mobile data the camera grid shows still frames (System > Live grid on mobile data). The app asks before it stops a camera's recording.

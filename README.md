@@ -4,6 +4,10 @@ An unofficial, **native** Android client for [Frigate](https://frigate.video), t
 object detection. Written in Kotlin with Jetpack Compose and Material 3. It isn't a web wrapper: the app talks to your
 Frigate server's API directly, with no cloud service in between and no tracking.
 
+This is a fork of [revocx35/frigate-mobile](https://github.com/revocx35/frigate-mobile) 1.5.0. It has its own
+application id, so it installs next to the original and shares no data with it. The
+[changelog](fastlane/metadata/android/en-US/changelogs/10.txt) lists what is different.
+
 <p>
   <img src="docs/screenshots/cameras.png" width="200" alt="Cameras">
   <img src="docs/screenshots/live.png" width="200" alt="Live view and camera switches">
@@ -20,12 +24,13 @@ Frigate server's API directly, with no cloud service in between and no tracking.
 ## Features
 
 - **Cameras:** all cameras live (each camera's go2rtc sub stream, muted, only the cards on screen), or a still frame
-  every 2 s for cameras without go2rtc / with "Live camera grid" off; online status, recording and detection badges.
+  every 2 s for cameras without go2rtc, on mobile data, or with "Live camera grid" off; online status, recording and detection badges.
 - **Live view:** the camera's own stream through Frigate's go2rtc (full resolution and frame rate, optional sound:
   cameras' G.711 audio arrives as FLAC that Android can't decode, so the app decodes it itself, and raises the
   usually very quiet camera sound automatically),
   with a choice between the camera's streams (e.g. main/sub). Cameras without a go2rtc stream fall back to Frigate's
-  MJPEG feed (three quality levels, optional detection boxes). Full screen in landscape; streams only while open.
+  MJPEG feed (three quality levels, optional detection boxes). Full screen in landscape with pinch and double tap to
+  zoom; streams only while open.
 - **Two-way audio:** tap the microphone on a camera with a speaker to talk through it, tap again to stop (like
   Frigate's web UI: WebRTC to go2rtc's backchannel). Shown when Frigate's go2rtc reports the camera can receive audio,
   e.g. a Tapo (`tapo://` source with the TP-Link cloud password), an XMeye/DVRIP camera (`dvrip://…?backchannel=1`) or
@@ -45,11 +50,12 @@ Frigate server's API directly, with no cloud service in between and no tracking.
   moves with it; drag it or tap the timeline to jump; pinch or +/- to zoom (a minute to two days); scroll for older.
 - **Recordings:** a camera's recordings by day and hour; tap an hour to play it.
 - **Camera switches (admins):** object detection, recording, snapshots and audio detection (needs Frigate 0.17+,
-  which added the REST endpoint for them).
+  which added the REST endpoint for them). Switching recording off asks first.
 - **System:** Frigate version and update notice, uptime, detector inference speed, CPU/GPU load, storage use and
   per-camera FPS.
-- **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked every 15
-  minutes. Thumbnails are hidden on the lock screen.
+- **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked about every 15
+  minutes (Android can delay this to save battery). Thumbnails are hidden on the lock screen. The app tells you when
+  the checks stop, because the session ended or the server's certificate changed.
 - **App icon:** the built-in camera or frigate-bird icon (changes the launcher icon), or your own image, shown
   in the app and addable to the home screen as a shortcut (Android doesn't let apps use an arbitrary image as their
   launcher icon).
@@ -57,7 +63,7 @@ Frigate server's API directly, with no cloud service in between and no tracking.
 
 ## Install
 
-Download the APK from [Releases](https://github.com/revocx35/frigate-mobile/releases) and install it (Android 8.0+).
+This fork has no published release yet: build the APK (see [Building](#building)) and install it (Android 8.0+).
 Enter your Frigate address, e.g. `https://192.168.1.10:8971` (Frigate's authenticated TLS port) or the HTTPS address
 of your reverse proxy, and sign in with a Frigate user. Leave username and password empty if your Frigate has
 authentication turned off.
@@ -69,6 +75,10 @@ fingerprint. Compare it with the server's before trusting it:
 openssl s_client -connect <host>:8971 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
 ```
 
+Frigate makes a new certificate when its container is recreated, unless `/etc/letsencrypt/live/frigate` is a volume. The
+app then shows the new fingerprint next to the old one and goes on when you trust it. If you tap Cancel to compare first,
+it asks again when you refresh or come back to the app.
+
 Tested against **Frigate 0.18.3** (live, end to end). The API it uses exists since 0.14; camera switches need 0.17+.
 
 ## Security
@@ -76,9 +86,9 @@ Tested against **Frigate 0.18.3** (live, end to end). The API it uses exists sin
 - **HTTPS only.** Passwords, session tokens and camera video never travel in cleartext; plain `http://` addresses
   (Frigate's unauthenticated port 5000) are refused.
 - Self-signed certificates are trusted only after you confirm the fingerprint, and only that exact certificate, only
-  for that host.
-- The session cookie is only sent to your Frigate server, never to another host.
-- The session token and, only if you enable "stay signed in", your password are encrypted with a key from the
+  for that host. Certificates from the authorities Android trusts are accepted as well.
+- The session cookie and the password are only sent to your Frigate server. The app does not follow redirects.
+- The session token and, unless you switch "stay signed in" off, your password are encrypted with a key from the
   Android Keystore that never leaves the device. App backups are disabled. Signing out forgets both.
 - On Android 17+ the app asks for the local network ("Nearby devices") permission when your server is on your LAN.
 
@@ -92,6 +102,8 @@ JDK 21 and the Android SDK (compileSdk 37):
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
+
+`./gradlew :app:assembleRelease` builds a signed APK when `keystore.properties` (ignored by git) names your key.
 
 Live tests against a disposable Frigate in Docker: `eval "$(scripts/dev-frigate.sh up)"`, rerun the tests, then
 `scripts/dev-frigate.sh down`. Details for contributors (and AI agents) are in [AGENTS.md](AGENTS.md).

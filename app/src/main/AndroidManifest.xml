@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The camera grid shows still frames instead of live video on mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17+: needed to reach a Frigate on the local network (192.168.x.x, 10.x, *.local…).
          Runtime permission; the app asks for it only when the server address is local. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

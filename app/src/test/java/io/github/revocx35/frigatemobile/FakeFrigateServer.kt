@@ -13,7 +13,7 @@ import java.awt.Color
 import java.awt.GradientPaint
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
 
 /**
@@ -21,11 +21,15 @@ import javax.imageio.ImageIO
  * recorded from a real Frigate (src/test/resources/fixtures). Password "demo-pass"; rate limits are not modelled.
  */
 class FakeFrigateServer {
-    val cert: HeldCertificate = HeldCertificate.Builder().commonName("frigate").addSubjectAlternativeName("localhost").build()
-    private val server = MockWebServer()
-    val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    @Volatile var cert: HeldCertificate = newCertificate()
+        private set
+
+    /** Names no host, like Frigate's own: only the pin can let a connection through. */
+    private fun newCertificate(): HeldCertificate = HeldCertificate.Builder().commonName("*").build()
+    private var server = MockWebServer()
+    val requests: MutableList<String> = CopyOnWriteArrayList()
     /** Messages received on Frigate's websocket (/ws), e.g. PTZ commands. */
-    val wsMessages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val wsMessages: MutableList<String> = CopyOnWriteArrayList()
     /** go2rtc MSE streams: refused (403) like a camera without a go2rtc stream. */
     @Volatile var mseAvailable = false
     @Volatile var reviewed = mutableSetOf<String>()
@@ -33,6 +37,10 @@ class FakeFrigateServer {
     @Volatile var go2rtcStreamsJson: String? = null
     /** False = the server rejects the issued session (expired/revoked), as after `auth.session_length`. */
     @Volatile var acceptSession = true
+    /** `POST /api/login` answers this status (e.g. 503 while Frigate starts) instead of checking the password. */
+    @Volatile var loginStatus: Int? = null
+    /** Where every API request is redirected to, like a sign-in proxy does. */
+    @Volatile var redirectTo: String? = null
     @Volatile private var token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiJ9.sig1" // gitleaks:allow (fake test JWT)
 
     /** Invalidates the issued session (like a restart with a new JWT secret); the next login gets a new one. */
@@ -53,13 +61,32 @@ class FakeFrigateServer {
         ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
     }
 
-    init {
+    /** Restarts on the same port with a new certificate, as recreating Frigate's container does. */
+    fun recreateWithNewCertificate() = restart(newCertificate())
+
+    /** Restarts on the same port with [certificate]. */
+    fun restart(certificate: HeldCertificate) {
+        val port = server.port
+        server.close()
+        cert = certificate
+        server = MockWebServer()
+        start(port)
+    }
+
+    /** Restarts [other] with this server's certificate. */
+    fun shareCertificateWith(other: FakeFrigateServer) = other.restart(cert)
+
+    init { start(0) }
+
+    private fun start(port: Int) {
         server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory())
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath
                 requests += "${request.method} $path"
+                redirectTo?.let { return MockResponse.Builder().code(307).addHeader("Location", it).build() }
                 if (path == "/api/login") {
+                    loginStatus?.let { return json("{}", it) }
                     val body = request.body?.utf8().orEmpty()
                     return if (body.contains("\"password\":\"demo-pass\"")) {
                         MockResponse.Builder().code(200).addHeader("Set-Cookie", "frigate_token=$token; HttpOnly; Path=/").build()
@@ -82,6 +109,7 @@ class FakeFrigateServer {
                     path.startsWith("/api/go2rtc/streams/") -> json("""{"producers":[{"url":"rtsp://cam/1","medias":["video, recvonly, H264"]}]}""")
                     path == "/api/front/ptz/info" -> json("""{"name":"front","features":["pt","zoom"],"presets":["door"],"profiles":[]}""")
                     path.endsWith("/ptz/info") -> json("{}")
+                    path.startsWith("/api/camera/") -> json("""{"success":true}""")
                     path == "/api/version" -> MockResponse.Builder().code(200).body("0.18.3-a19e23a").build()
                     path == "/api/profile" -> json(fixture("profile.json"))
                     path == "/api/config" -> json(fixture("config.json").let { c ->
@@ -109,7 +137,7 @@ class FakeFrigateServer {
                 }
             }
         }
-        server.start()
+        server.start(port)
     }
 
     private fun reviewList(reviewedParam: String?): String {

@@ -17,12 +17,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val graph = (application as FrigateMobileApp).graph
-        if (savedInstanceState == null) openReview.value = intent?.getStringExtra(AlertWorker.EXTRA_REVIEW_ID)
+        if (savedInstanceState == null) openReview.value = reviewId(intent)
+        // Any app may start this activity, and Navigation reads links from the activity's intent.
+        intent = Intent(this, MainActivity::class.java)
         setContent { AppRoot(graph, openReview) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(AlertWorker.EXTRA_REVIEW_ID)?.let { openReview.value = it }
+        reviewId(intent)?.let { openReview.value = it }
     }
+
+    private fun reviewId(intent: Intent?): String? = intent?.getStringExtra(AlertWorker.EXTRA_REVIEW_ID)?.takeIf { it.isNotBlank() }
 }

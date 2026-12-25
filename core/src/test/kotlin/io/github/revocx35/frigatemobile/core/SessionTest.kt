@@ -1,20 +1,28 @@
 package io.github.revocx35.frigatemobile.core
 
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class SessionTest {
     private lateinit var server: MockWebServer
@@ -87,6 +95,62 @@ class SessionTest {
         } catch (_: FrigateException.Unauthorized) {}
         assertNull(session.token)
         assertNull(saved.last())
+    }
+
+    /** A server that is starting up or overloaded says nothing about the password: keep it and try again later. */
+    @Test fun failedRenewalKeepsSessionAndPassword() = runTest {
+        server.enqueue(json("{}", 401))
+        server.enqueue(json("{}", 503))
+        try { client.profile(); fail() } catch (_: IOException) {}
+        assertEquals(jwt1, session.token!!.value)
+        assertNotNull(session.credentials)
+        assertTrue("nothing may be cleared: $saved", saved.isEmpty())
+
+        // The next requests don't hammer the sign-in that just failed.
+        server.enqueue(json("{}", 401))
+        try { client.profile(); fail() } catch (_: IOException) {}
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun droppedConnectionDuringRenewalKeepsSession() = runTest {
+        var offline = true
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target == "/api/login" && offline -> MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                request.target == "/api/login" -> MockResponse.Builder().code(200).addHeader("Set-Cookie", "frigate_token=$jwt2; Path=/").build()
+                request.headers["Cookie"] == "frigate_token=$jwt2" -> json("""{"username":"admin","role":"viewer"}""")
+                else -> json("{}", 401)
+            }
+        }
+        // MockWebServer drops connections only on HTTP/1.1.
+        val client = FrigateClient(session, http.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build())
+        try { client.profile(); fail() } catch (_: IOException) {}
+        assertEquals(jwt1, session.token!!.value)
+        assertTrue(saved.isEmpty())
+
+        // Back online: the stored password renews the session without the user noticing.
+        offline = false
+        assertEquals("viewer", client.profile().role)
+        assertEquals(jwt2, session.token!!.value)
+    }
+
+    /** The screen that made the request can be closed while its request is signing in again. */
+    @Test fun requestCancelledDuringTheRenewalKeepsTheSession() = runTest {
+        server.enqueue(json("{}", 401))
+        server.enqueue(MockResponse.Builder().addHeader("Set-Cookie", "frigate_token=$jwt2; Path=/").headersDelay(10, TimeUnit.SECONDS).build())
+        val call = http.newCall(Request.Builder().url(server.url("/api/stats")).build())
+        val screen = thread { runCatching { call.execute().close() } }
+        server.takeRequest()
+        assertEquals("/api/login", server.takeRequest().target)
+        call.cancel()
+        screen.join()
+        assertEquals(jwt1, session.token?.value)
+
+        server.enqueue(json("{}", 401))
+        server.enqueue(MockResponse.Builder().addHeader("Set-Cookie", "frigate_token=$jwt2; Path=/").build())
+        server.enqueue(json("""{"username":"a","role":"viewer"}"""))
+        assertEquals("viewer", client.profile().role)
+        assertEquals(jwt2, session.token?.value)
     }
 
     @Test fun no401LoopWithoutPassword() = runTest {

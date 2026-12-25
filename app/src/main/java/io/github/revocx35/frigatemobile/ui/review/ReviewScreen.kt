@@ -162,7 +162,7 @@ fun ReviewScreen(onOpen: (String) -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LoadContent(loader, Modifier.padding(padding)) { data ->
-            PullToRefreshBox(isRefreshing = loader.refreshing, onRefresh = loader::reload, modifier = Modifier.padding(padding).fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = loader.refreshing, onRefresh = loader::refresh, modifier = Modifier.padding(padding).fillMaxSize()) {
                 if (data.items.isEmpty()) {
                     EmptyBox(
                         AppIcons.CheckCircle,

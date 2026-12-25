@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.revocx35.frigatemobile.core.CameraFeature
@@ -123,7 +126,9 @@ fun CameraScreen(
     if (fullscreen) {
         FullscreenEffect { fullscreen = false }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize())
+            ZoomBox(Modifier.fillMaxSize().keepScreenOn().testTag("zoom")) {
+                LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam?.title ?: camera}", muted, Modifier.fillMaxSize())
+            }
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)) {
                 talk?.let { TalkButton(it, overlay = true) }
                 if (go2rtcStream != null) {
@@ -167,7 +172,7 @@ fun CameraScreen(
             }
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 item {
-                    LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio))
+                    LiveView(go2rtcStream, mjpegUrl, "Live view of ${cam.title}", muted, Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio).keepScreenOn())
                 }
                 if (settings.liveQuality.full && streams.size > 1) {
                     item {
@@ -238,6 +243,24 @@ private fun FeatureSwitches(cam: CameraInfo, onMessage: suspend (String) -> Unit
         add(CameraFeature.Snapshots to cam.snapshots)
         if (cam.audioConfigured) add(CameraFeature.Audio to cam.audio)
     }
+    fun set(feature: CameraFeature, on: Boolean) {
+        overrides[feature] = on
+        busy[feature] = true
+        scope.launch(Dispatchers.Main.immediate) {
+            try {
+                conn.client.setCameraFeature(cam.name, feature, on)
+                delay(300)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                overrides[feature] = !on
+                onMessage(e.toUserMessage())
+            } finally {
+                busy[feature] = false
+            }
+        }
+    }
+    var confirmStopRecording by remember { mutableStateOf(false) }
     features.forEach { (feature, current) ->
         val checked = overrides[feature] ?: current
         ListItem(
@@ -246,26 +269,21 @@ private fun FeatureSwitches(cam: CameraInfo, onMessage: suspend (String) -> Unit
                 Switch(
                     checked = checked,
                     enabled = busy[feature] != true,
-                    onCheckedChange = { on ->
-                        overrides[feature] = on
-                        busy[feature] = true
-                        scope.launch(Dispatchers.Main.immediate) {
-                            try {
-                                conn.client.setCameraFeature(cam.name, feature, on)
-                                delay(300)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                overrides[feature] = !on
-                                onMessage(e.toUserMessage())
-                            } finally {
-                                busy[feature] = false
-                            }
-                        }
-                    },
+                    onCheckedChange = { on -> if (feature == CameraFeature.Recordings && !on) confirmStopRecording = true else set(feature, on) },
                     modifier = Modifier.testTag("switch_${feature.api}"),
                 )
             },
+        )
+    }
+    if (confirmStopRecording) {
+        AlertDialog(
+            onDismissRequest = { confirmStopRecording = false },
+            title = { Text("Stop recording ${cam.title}?") },
+            text = { Text("Frigate saves no video from this camera until you switch recording on again.") },
+            confirmButton = {
+                TextButton(onClick = { confirmStopRecording = false; set(CameraFeature.Recordings, false) }, modifier = Modifier.testTag("confirm_stop_recording")) { Text("Stop recording") }
+            },
+            dismissButton = { TextButton(onClick = { confirmStopRecording = false }) { Text("Cancel") } },
         )
     }
 }

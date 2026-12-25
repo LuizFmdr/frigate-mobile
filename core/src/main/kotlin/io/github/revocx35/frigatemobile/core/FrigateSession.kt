@@ -24,7 +24,8 @@ data class SessionToken(val cookieName: String, val value: String) {
  * - adds the session cookie, only to requests for this server (never to another host),
  * - adds `X-CSRF-TOKEN` to state-changing requests (Frigate rejects them without it when an Origin is sent),
  * - picks up the renewed cookie Frigate sends when the session nears its end (`auth.refresh_time`),
- * - on a 401 signs in again once with the remembered password (if any) and retries the request.
+ * - on a 401 signs in again once with the remembered password (if any) and retries the request. Only a refused
+ *   password ends the session: when the server can't answer the sign-in, the request fails and the next one tries again.
  *
  * [onTokenChanged] persists a new token (or null when the session ended) and is called on OkHttp threads.
  */
@@ -42,6 +43,9 @@ class FrigateSession(
 
     private val lock = Any()
 
+    /** No new sign-in before this time (ms): the server just failed or rate-limited one, and every request would retry. */
+    private var renewPausedUntil = 0L
+
     val interceptor: Interceptor = Interceptor { chain -> intercept(chain) }
 
     private fun intercept(chain: Interceptor.Chain): Response {
@@ -58,7 +62,7 @@ class FrigateSession(
         response.close()
         val fresh = synchronized(lock) {
             if (token != null && token != used) token
-            else runCatching { login(chain, creds) }.getOrNull()
+            else login(chain, creds)
         } ?: return copy.also { invalidate(used) }
         val retried = chain.proceed(authorize(original, fresh))
         capture(retried)
@@ -92,11 +96,17 @@ class FrigateSession(
         }
     }
 
+    /** Null when the server refuses the credentials; throws [IOException] when it couldn't process the sign-in. */
     private fun login(chain: Interceptor.Chain, creds: Credentials): SessionToken? {
-        val request = loginRequest(address, creds)
-        chain.proceed(request).use { r ->
-            if (!r.isSuccessful) return null
-            val t = r.headers("Set-Cookie").firstNotNullOfOrNull { parseCookie(it)?.takeIf { c -> c.looksLikeJwt() } } ?: return null
+        if (System.currentTimeMillis() < renewPausedUntil) throw IOException("couldn't renew the session, trying again shortly")
+        chain.proceed(loginRequest(address, creds)).use { r ->
+            if (r.code in REFUSED) return null
+            val t = r.takeIf { it.isSuccessful }?.headers("Set-Cookie")
+                ?.firstNotNullOfOrNull { parseCookie(it)?.takeIf { c -> c.looksLikeJwt() } }
+            if (t == null) {
+                renewPausedUntil = System.currentTimeMillis() + RENEW_PAUSE_MS
+                throw IOException("couldn't renew the session (HTTP ${r.code})")
+            }
             token = t
             onTokenChanged(t)
             return t
@@ -128,6 +138,10 @@ class FrigateSession(
 
     companion object {
         private val JSON = "application/json".toMediaType()
+
+        /** Frigate's answers to a sign-in that can't work: wrong or malformed credentials, or auth turned off (404). */
+        private val REFUSED = setOf(400, 401, 404, 422)
+        private const val RENEW_PAUSE_MS = 15_000L
 
         fun loginRequest(address: ServerAddress, creds: Credentials): Request {
             val body = buildJsonObject { put("user", creds.user); put("password", creds.password) }.toString()

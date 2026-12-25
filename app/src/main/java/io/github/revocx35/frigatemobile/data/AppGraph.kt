@@ -35,6 +35,7 @@ class Connection(
     val http: OkHttpClient,
     val client: FrigateClient,
     val imageLoader: ImageLoader,
+    val trust: ServerTrust,
     /** The newest frame of each camera seen this session (camera grid), so it isn't blank when shown again. */
     val frames: MutableMap<String, android.graphics.Bitmap> = java.util.concurrent.ConcurrentHashMap(),
 )
@@ -42,7 +43,7 @@ class Connection(
 sealed interface SignInResult {
     data object Ok : SignInResult
     /** The server's certificate isn't trusted by Android: ask the user to check and pin it. */
-    data class UntrustedCertificate(val chain: List<X509Certificate>) : SignInResult
+    data class UntrustedCertificate(val cert: X509Certificate) : SignInResult
     data class Failed(val message: String) : SignInResult
 }
 
@@ -53,14 +54,17 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
     val trust = ServerTrust(context)
     val appIcon = AppIcon(context)
 
-    /** No cookies jar, no redirects to other schemes; certificates checked by [trust]. */
+    /**
+     * No cookie jar; certificates checked by [trust]. Redirects are not followed: Frigate sends none, and OkHttp would
+     * repeat the session cookie (and, for a 307, the password) to whatever host a proxy redirects to.
+     */
     val baseHttp: OkHttpClient = OkHttpClient.Builder()
         .sslSocketFactory(trust.socketFactory, trust)
         .hostnameVerifier(trust.hostnameVerifier)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
-        .followSslRedirects(false)
+        .followRedirects(false)
         .build()
 
     private val _connection = MutableStateFlow<Connection?>(null)
@@ -89,12 +93,28 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
             .crossfade(true)
             .build()
         _connection.value?.imageLoader?.shutdown()
-        _connection.value = Connection(account, session, http, FrigateClient(session, http), loader)
+        _connection.value = Connection(account, session, http, FrigateClient(session, http), loader, trust)
+        // Signing out cancels the worker but keeps the setting: without this the switch says on and nothing runs.
+        if (settings.settings.value.alertNotifications) AlertWorker.schedule(context)
+    }
+
+    /** The user checked the server's new certificate: use it from now on. */
+    fun trustCertificate(cert: X509Certificate) {
+        trust.pin(cert)
+        AlertWorker.clearStopped(context)
+        reload()
+    }
+
+    /** A new [Connection] over the same session: every screen loads its data again. */
+    fun reload() {
+        val c = _connection.value ?: return
+        _connection.value = Connection(accounts.account.value ?: return, c.session, c.http, c.client, c.imageLoader, c.trust, c.frames)
     }
 
     private fun sessionEnded() {
         _signedOutReason.value = "Your Frigate session has ended. Sign in again."
         disconnect()
+        if (settings.settings.value.alertNotifications) AlertWorker.notifyStopped(context, "Your Frigate session has ended. Sign in again to get alerts.")
     }
 
     /** Background work that must not run on the main thread (closing TLS connections sends close_notify). */
@@ -114,6 +134,7 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
     /** Signs out locally (Frigate's JWT can't be revoked server-side; it is forgotten here). */
     fun signOut() {
         _signedOutReason.value = null
+        settings.lastNotified = 0.0 // the next account starts with the alerts from then on
         disconnect()
         io.launch { context.cacheDir.resolve("images").deleteRecursively() }
     }
@@ -148,11 +169,12 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
             accounts.save(address, if (authDisabled) "" else user.trim(), profile.role, token, password.takeIf { remember && !authDisabled }, authDisabled)
             _signedOutReason.value = null
             connect(accounts.account.value!!)
+            AlertWorker.clearStopped(context)
             SignInResult.Ok
         } catch (e: IOException) {
             // With several addresses (IPv6 + IPv4) OkHttp reports a ConnectException and only suppresses the
             // TLS error, so check what the trust manager saw rather than the exception type.
-            trust.lastRejected?.let { SignInResult.UntrustedCertificate(it) } ?: SignInResult.Failed(e.toUserMessage())
+            trust.rejected.value?.let { SignInResult.UntrustedCertificate(it) } ?: SignInResult.Failed(e.toUserMessage())
         } catch (e: FrigateException.NotFound) {
             SignInResult.Failed("This doesn't look like a Frigate server (${e.message}). Use Frigate's address, usually https://<host>:8971.")
         } catch (e: Exception) {
@@ -168,6 +190,6 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
         val a = accounts.account.value ?: return
         if (a.role == role) return
         accounts.setRole(role)
-        _connection.value?.let { c -> _connection.value = Connection(accounts.account.value!!, c.session, c.http, c.client, c.imageLoader, c.frames) }
+        reload()
     }
 }

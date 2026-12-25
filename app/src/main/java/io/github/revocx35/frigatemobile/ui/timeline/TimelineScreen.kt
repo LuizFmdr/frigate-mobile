@@ -192,6 +192,12 @@ private class TimelineState(private val conn: Connection, private val camera: St
         data = build(top, after, m, s, exhausted = false)
     }
 
+    /** [reload] by the user, like the other screens' `Loader.refresh`. */
+    suspend fun refresh() {
+        conn.trust.askAgain()
+        reload()
+    }
+
     suspend fun loadOlder() = guarded {
         val d = data ?: return@guarded
         if (d.exhausted) return@guarded
@@ -382,7 +388,7 @@ fun TimelineScreen(camera: String, onBack: () -> Unit) {
                 title = { Text("Timeline · $title") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(AppIcons.Back, "Back") } },
                 actions = {
-                    IconButton(onClick = { scope.launch(Dispatchers.Main.immediate) { state.reload() } }) { Icon(AppIcons.Refresh, "Refresh") }
+                    IconButton(onClick = { scope.launch(Dispatchers.Main.immediate) { state.refresh() } }) { Icon(AppIcons.Refresh, "Refresh") }
                 },
             )
         },
@@ -398,7 +404,7 @@ fun TimelineScreen(camera: String, onBack: () -> Unit) {
             val data = state.data
             when {
                 data == null && state.error != null -> ErrorBox(state.error!!, Modifier.fillMaxSize()) {
-                    scope.launch(Dispatchers.Main.immediate) { state.reload() }
+                    scope.launch(Dispatchers.Main.immediate) { state.refresh() }
                 }
                 data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else -> TimelineCanvas(

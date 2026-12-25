@@ -72,7 +72,7 @@ fun SystemScreen(graph: AppGraph) {
         topBar = {
             TopAppBar(
                 title = { Text("System") },
-                actions = { IconButton(onClick = loader::reload) { Icon(AppIcons.Refresh, "Refresh") } },
+                actions = { IconButton(onClick = loader::refresh) { Icon(AppIcons.Refresh, "Refresh") } },
             )
         },
     ) { padding ->
@@ -87,7 +87,7 @@ fun SystemScreen(graph: AppGraph) {
             SectionTitle("Notifications")
             ListItem(
                 headlineContent = { Text("Alert notifications") },
-                supportingContent = { Text("Checks for new unreviewed alerts every 15 minutes") },
+                supportingContent = { Text("Checks for new unreviewed alerts about every 15 minutes") },
                 leadingContent = { Icon(AppIcons.Notifications, null) },
                 trailingContent = {
                     Switch(
@@ -126,6 +126,15 @@ fun SystemScreen(graph: AppGraph) {
                     Switch(checked = settings.liveGrid, onCheckedChange = { on -> graph.settings.update { it.copy(liveGrid = on) } }, modifier = Modifier.testTag("live_grid_switch"))
                 },
             )
+            if (settings.liveGrid) {
+                ListItem(
+                    headlineContent = { Text("Live grid on mobile data") },
+                    supportingContent = { Text("Off: still frames while the phone is on mobile data or a metered network.") },
+                    trailingContent = {
+                        Switch(checked = settings.liveGridOnMetered, onCheckedChange = { on -> graph.settings.update { it.copy(liveGridOnMetered = on) } }, modifier = Modifier.testTag("live_grid_metered_switch"))
+                    },
+                )
+            }
             ListItem(
                 headlineContent = { Text("Show detection boxes") }, supportingContent = { Text("MJPEG live view only") },
                 trailingContent = { Switch(checked = settings.showBoxes, onCheckedChange = { on -> graph.settings.update { it.copy(showBoxes = on) } }) },
@@ -144,7 +153,7 @@ fun SystemScreen(graph: AppGraph) {
                 supportingContent = { Text("${account.server} · ${account.role}") },
                 leadingContent = { Icon(AppIcons.Person, null) },
             )
-            graph.trust.pinned().firstOrNull()?.let { cert ->
+            graph.trust.pinned?.let { cert ->
                 ListItem(
                     headlineContent = { Text("Trusted certificate: ${ServerTrust.commonName(cert)}") },
                     supportingContent = { Text("SHA-256 " + ServerTrust.sha256(cert), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },

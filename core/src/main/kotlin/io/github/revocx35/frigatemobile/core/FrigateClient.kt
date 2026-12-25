@@ -186,9 +186,14 @@ class FrigateClient(val session: FrigateSession, val http: OkHttpClient) {
             403 -> FrigateException.Forbidden()
             404 -> FrigateException.NotFound(message ?: r.request.url.encodedPath)
             429 -> FrigateException.RateLimited()
+            // Not followed (see AppGraph.baseHttp). Only the origin is shown: a sign-in proxy's URL can hold tokens.
+            in 300..399 -> FrigateException.Http(r.code, "The server redirects to ${redirectOrigin(r) ?: "another address"}. Use that address, or let Frigate through your proxy.")
             else -> FrigateException.Http(r.code, message ?: "The server answered HTTP ${r.code}.")
         }
     }
+
+    private fun redirectOrigin(r: Response): String? =
+        r.header("Location")?.let { r.request.url.resolve(it) }?.let { "${it.scheme}://${it.host}" }
 
     companion object {
         private val JSON = "application/json".toMediaType()

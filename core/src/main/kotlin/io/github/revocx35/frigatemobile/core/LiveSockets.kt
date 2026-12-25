@@ -2,6 +2,7 @@ package io.github.revocx35.frigatemobile.core
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -15,6 +16,7 @@ import okio.ByteString
 import java.io.Closeable
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -71,7 +73,8 @@ class MseStream private constructor(private val queue: LinkedBlockingQueue<Any>)
 
         /**
          * Connects and waits until go2rtc has chosen the format. Throws [FrigateException.Forbidden] when Frigate
-         * refuses the stream (no such go2rtc stream, or the role may not see the camera), or the go2rtc error.
+         * refuses the stream (no such go2rtc stream, or the role may not see the camera), or the go2rtc error. No
+         * answer in time is an [IOException], not a coroutine timeout: callers rethrow cancellations and would hang.
          */
         suspend fun open(http: OkHttpClient, url: HttpUrl, codecs: String, timeoutMs: Long = 15_000): MseStream {
             val queue = LinkedBlockingQueue<Any>()
@@ -119,7 +122,7 @@ class MseStream private constructor(private val queue: LinkedBlockingQueue<Any>)
             val client = http.newBuilder().pingInterval(15, TimeUnit.SECONDS).build()
             stream.socket = client.newWebSocket(Request.Builder().url(url).build(), listener)
             try {
-                stream.mimeType = withTimeout(timeoutMs) { ready.await() }
+                stream.mimeType = withTimeoutOrNull(timeoutMs) { ready.await() } ?: throw SocketTimeoutException("go2rtc didn't answer")
             } catch (e: Throwable) {
                 stream.close()
                 throw e

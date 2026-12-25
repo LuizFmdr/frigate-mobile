@@ -45,7 +45,7 @@ fun RecordingsScreen(camera: String, onBack: () -> Unit, onPlay: (title: String,
             TopAppBar(
                 title = { Text("Recordings · ${loader.value?.first ?: camera}") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(AppIcons.Back, "Back") } },
-                actions = { IconButton(onClick = loader::reload) { Icon(AppIcons.Refresh, "Refresh") } },
+                actions = { IconButton(onClick = loader::refresh) { Icon(AppIcons.Refresh, "Refresh") } },
             )
         },
     ) { padding ->
