@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -244,7 +245,7 @@ private fun capture(view: PlayerView, exo: ExoPlayer, onFrame: (Bitmap) -> Unit)
     if (size.width <= 0 || size.height <= 0 || !surface.holder.surface.isValid) return
     val width = size.width * size.pixelWidthHeightRatio
     val scale = min(1f, CAPTURE_WIDTH / width)
-    val bitmap = Bitmap.createBitmap((width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap((width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
     try {
         PixelCopy.request(surface, bitmap, { result -> if (result == PixelCopy.SUCCESS) onFrame(bitmap) }, Handler(Looper.getMainLooper()))
     } catch (_: IllegalArgumentException) {
