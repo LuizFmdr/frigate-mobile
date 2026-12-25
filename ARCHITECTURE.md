@@ -42,7 +42,7 @@ app/
                       camera's newest picture (still frame or a copy of the live video) is kept in Connection.frames
                       (LRU, 24 MB) and shown at once when the camera comes back on screen
   ui/review           review queue + review item (HLS playback, tracked objects, snapshots)
-  ui/recordings       per-camera day/hour list
+  ui/recordings       per-camera days of hour tiles (events, motion, length recorded)
   ui/timeline         per-camera activity timeline under an inline recording player: yellow playhead line, pinch zoom
   ui/player           ExoPlayer (Media3) through the session's OkHttp client; software-decoder retry
   ui/system           stats, settings, account, sign out
