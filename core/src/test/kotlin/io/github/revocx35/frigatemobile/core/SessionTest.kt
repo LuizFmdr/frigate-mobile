@@ -21,6 +21,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class SessionTest {
     private lateinit var server: MockWebServer
@@ -130,6 +132,25 @@ class SessionTest {
         offline = false
         assertEquals("viewer", client.profile().role)
         assertEquals(jwt2, session.token!!.value)
+    }
+
+    /** The screen that made the request can be closed while its request is signing in again. */
+    @Test fun requestCancelledDuringTheRenewalKeepsTheSession() = runTest {
+        server.enqueue(json("{}", 401))
+        server.enqueue(MockResponse.Builder().addHeader("Set-Cookie", "frigate_token=$jwt2; Path=/").headersDelay(10, TimeUnit.SECONDS).build())
+        val call = http.newCall(Request.Builder().url(server.url("/api/stats")).build())
+        val screen = thread { runCatching { call.execute().close() } }
+        server.takeRequest()
+        assertEquals("/api/login", server.takeRequest().target)
+        call.cancel()
+        screen.join()
+        assertEquals(jwt1, session.token?.value)
+
+        server.enqueue(json("{}", 401))
+        server.enqueue(MockResponse.Builder().addHeader("Set-Cookie", "frigate_token=$jwt2; Path=/").build())
+        server.enqueue(json("""{"username":"a","role":"viewer"}"""))
+        assertEquals("viewer", client.profile().role)
+        assertEquals(jwt2, session.token?.value)
     }
 
     @Test fun no401LoopWithoutPassword() = runTest {
