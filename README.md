@@ -53,7 +53,7 @@ application id, so it installs next to the original and shares no data with it. 
 - **Timeline:** a camera's activity as a vertical timeline under a recording player, newest on top: motion bars,
   people in red, animals in yellow, other objects in blue, labelled. A yellow line marks the moment being played and
   moves with it; drag it or tap the timeline to jump; pinch or +/- to zoom (a minute to two days); scroll for older.
-- **Recordings:** a camera's recordings by day and hour; tap an hour to play it.
+- **Recordings:** a camera's recordings by day, one tile per hour with its events; tap an hour to play it.
 - **Camera switches (admins):** object detection, recording, snapshots and audio detection (needs Frigate 0.17+,
   which added the REST endpoint for them). Switching recording off asks first.
 - **System:** Frigate version and update notice, uptime, detector inference speed, CPU/GPU load, storage use and

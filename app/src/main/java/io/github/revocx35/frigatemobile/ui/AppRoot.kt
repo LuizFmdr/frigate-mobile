@@ -139,8 +139,8 @@ private fun MainNav(graph: AppGraph, conn: Connection, settings: AppSettings, op
         }
         composable("recordings/{camera}", arguments = listOf(navArgument("camera") { type = NavType.StringType })) { e ->
             val camera = e.arguments?.getString("camera").orEmpty()
-            RecordingsScreen(camera, onBack = { nav.popBackStack() }) { title, start, end ->
-                nav.navigate("play/${enc(camera)}/${start.toLong()}/${end.toLong()}?title=${enc(title)}")
+            RecordingsScreen(camera, onBack = { nav.popBackStack() }) { title, subtitle, start, end ->
+                nav.navigate("play/${enc(camera)}/${start.toLong()}/${end.toLong()}?title=${enc(title)}&subtitle=${enc(subtitle)}")
             }
         }
         composable("timeline/{camera}", arguments = listOf(navArgument("camera") { type = NavType.StringType })) { e ->
@@ -148,17 +148,18 @@ private fun MainNav(graph: AppGraph, conn: Connection, settings: AppSettings, op
             TimelineScreen(camera, onBack = { nav.popBackStack() })
         }
         composable(
-            "play/{camera}/{start}/{end}?title={title}",
+            "play/{camera}/{start}/{end}?title={title}&subtitle={subtitle}",
             arguments = listOf(
                 navArgument("camera") { type = NavType.StringType },
                 navArgument("start") { type = NavType.LongType },
                 navArgument("end") { type = NavType.LongType },
                 navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("subtitle") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { e ->
             val a = e.arguments!!
             val url = conn.client.urls.vod(a.getString("camera").orEmpty(), a.getLong("start").toDouble(), a.getLong("end").toDouble()).toString()
-            PlayerScreen(a.getString("title").orEmpty(), url, onBack = { nav.popBackStack() })
+            PlayerScreen(a.getString("title").orEmpty(), a.getString("subtitle").orEmpty(), url, onBack = { nav.popBackStack() })
         }
     }
 }

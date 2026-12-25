@@ -80,6 +80,7 @@ import io.github.revocx35.frigatemobile.core.toUserMessage
 import io.github.revocx35.frigatemobile.data.Connection
 import io.github.revocx35.frigatemobile.ui.components.ErrorBox
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
+import io.github.revocx35.frigatemobile.ui.components.ScreenTitle
 import io.github.revocx35.frigatemobile.ui.components.epochToLocal
 import io.github.revocx35.frigatemobile.ui.components.formatDay
 import io.github.revocx35.frigatemobile.ui.components.formatTime
@@ -385,7 +386,7 @@ fun TimelineScreen(camera: String, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Timeline · $title") },
+                title = { ScreenTitle("Timeline", title) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(AppIcons.Back, "Back") } },
                 actions = {
                     IconButton(onClick = { scope.launch(Dispatchers.Main.immediate) { state.refresh() } }) { Icon(AppIcons.Refresh, "Refresh") }
