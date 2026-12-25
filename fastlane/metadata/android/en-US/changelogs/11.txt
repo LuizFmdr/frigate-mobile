@@ -5,3 +5,5 @@ New look: camera pictures fill the screen, with the name and a light that tells 
 The camera page keeps the picture on screen while you scroll, with talk, sound and full screen right under it.
 
 Review, recordings and the player show larger pictures and clearer times.
+
+Clearer sign-in, certificate check and settings. Choose the theme in one tap, and your phone's colors or the app's own (System > Appearance).

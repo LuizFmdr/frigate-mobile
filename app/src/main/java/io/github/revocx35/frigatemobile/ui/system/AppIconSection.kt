@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import io.github.revocx35.frigatemobile.R
 import io.github.revocx35.frigatemobile.data.AppGraph
 import io.github.revocx35.frigatemobile.data.IconChoice
+import io.github.revocx35.frigatemobile.ui.components.Group
+import io.github.revocx35.frigatemobile.ui.components.groupItemColors
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,8 +102,8 @@ fun AppIconSection(graph: AppGraph) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().testTag("app_icon")) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Group(Modifier.testTag("app_icon")) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppLogo(graph, 56.dp)
             Text(
                 "Changing the icon can take a few seconds to show on the home screen; some launchers move it.",
@@ -119,6 +121,7 @@ fun AppIconSection(graph: AppGraph) {
                 leadingContent = {
                     RadioButton(selected = settings.icon == choice, onClick = null)
                 },
+                colors = groupItemColors(),
                 modifier = Modifier
                     .selectable(selected = settings.icon == choice, role = Role.RadioButton) {
                         if (choice == IconChoice.Custom && custom == null) {
@@ -131,7 +134,7 @@ fun AppIconSection(graph: AppGraph) {
             )
         }
         if (settings.icon == IconChoice.Custom) {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(AppIcons.Image, null, Modifier.size(18.dp))
                     Text("Change image", Modifier.padding(start = 6.dp))
@@ -149,6 +152,7 @@ fun AppIconSection(graph: AppGraph) {
                 ListItem(
                     headlineContent = { Text("Remove custom image") },
                     leadingContent = { Icon(AppIcons.Close, null) },
+                    colors = groupItemColors(),
                     modifier = Modifier.selectable(selected = false) {
                         graph.appIcon.clearCustom()
                         choose(IconChoice.Default)

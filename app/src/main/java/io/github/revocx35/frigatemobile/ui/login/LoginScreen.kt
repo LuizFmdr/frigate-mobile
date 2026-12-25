@@ -3,6 +3,14 @@ package io.github.revocx35.frigatemobile.ui.login
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,66 +116,85 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
     }
 
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(32.dp))
-            AppLogo(graph, 64.dp)
-            Spacer(Modifier.height(12.dp))
-            Text("Frigate Mobile", style = MaterialTheme.typography.headlineMedium)
-            Text("Sign in to your Frigate NVR", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = server, onValueChange = { server = it },
-                    label = { Text("Server address") },
-                    placeholder = { Text("https://192.168.1.10:8971") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().testTag("server"),
-                )
-                OutlinedTextField(
-                    value = user, onValueChange = { user = it },
-                    label = { Text("Username") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().testTag("user"),
-                )
-                OutlinedTextField(
-                    value = password, onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (!busy) attempt() }),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(if (showPassword) AppIcons.VisibilityOff else AppIcons.Visibility, if (showPassword) "Hide password" else "Show password")
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                AppLogo(graph, 72.dp)
+                Spacer(Modifier.height(20.dp))
+                Text("Frigate Mobile", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(4.dp))
+                Text("Sign in to your Frigate NVR", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(32.dp))
+                Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = server, onValueChange = { server = it },
+                        label = { Text("Server address") },
+                        placeholder = { Text("https://192.168.1.10:8971") },
+                        leadingIcon = { Icon(AppIcons.Lan, null) },
+                        supportingText = { Text("Frigate's HTTPS address, usually port 8971") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth().testTag("server"),
+                    )
+                    OutlinedTextField(
+                        value = user, onValueChange = { user = it },
+                        label = { Text("Username") },
+                        leadingIcon = { Icon(AppIcons.Person, null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                        modifier = Modifier.fillMaxWidth().testTag("user"),
+                    )
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text("Password") },
+                        leadingIcon = { Icon(AppIcons.Lock, null) },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (!busy) attempt() }),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(if (showPassword) AppIcons.VisibilityOff else AppIcons.Visibility, if (showPassword) "Hide password" else "Show password")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("password"),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                            .toggleable(value = stay, role = Role.Checkbox, onValueChange = { stay = it })
+                            .padding(vertical = 8.dp).testTag("remember"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = stay, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+                        Column {
+                            Text("Stay signed in", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Keeps the password encrypted on this phone to renew the session and check for alerts.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("password"),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = stay, onCheckedChange = { stay = it }, modifier = Modifier.testTag("remember"))
-                    Column {
-                        Text("Stay signed in")
-                        Text(
-                            "Keeps the password encrypted on this phone to renew the session and check for alerts.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
+                    error?.let {
+                        Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.medium) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top) {
+                                Icon(AppIcons.Error, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("login_error"))
+                            }
+                        }
+                    }
+                    Button(onClick = ::attempt, enabled = !busy && server.isNotBlank(), modifier = Modifier.fillMaxWidth().height(56.dp).testTag("sign_in")) {
+                        if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = LocalContentColor.current) else Text("Sign in", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        "Leave username and password empty if your Frigate has authentication turned off.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
                 }
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("login_error"))
-                }
-                Button(onClick = ::attempt, enabled = !busy && server.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp).testTag("sign_in")) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Sign in")
-                }
-                Text(
-                    "Leave username and password empty if your Frigate has authentication turned off.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
