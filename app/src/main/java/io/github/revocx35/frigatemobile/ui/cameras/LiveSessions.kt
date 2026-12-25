@@ -81,13 +81,20 @@ class LiveSession internal constructor(val stream: String) {
         shownOn = views.lastOrNull()
     }
 
-    internal fun restart() = attempts.update { it.copy(generation = it.generation + 1) }
-
     /** Sound is asked for while someone listens (unmuted) and it hasn't failed. */
+    private val wantsAudio get() = listeners > 0 && !noSound
+
+    /** Connects again, with sound only if someone listens now. */
+    internal fun restart(software: Boolean = attempts.value.software) =
+        attempts.update { Attempt(it.generation + 1, software, wantsAudio) }
+
+    /**
+     * Turning the sound on reconnects with audio. Turning it off only mutes, so leaving a camera with the sound on
+     * doesn't cut its video in the grid: the next connection asks for video only.
+     */
     internal fun updateAudio() {
         player?.volume = if (listeners > 0) 1f else 0f
-        // Nobody shows it: keep the connection as it is, the next view says what it needs.
-        if (users > 0) attempts.update { it.copy(audio = listeners > 0 && !noSound) }
+        if (wantsAudio || noSound) attempts.update { it.copy(audio = wantsAudio) }
     }
 }
 
@@ -122,13 +129,12 @@ class LiveSessions(
         session.closing?.cancel()
         session.closing = null
         sessions[session.stream] = session
-        session.updateAudio()
         update(session)
     }
 
     fun release(session: LiveSession) {
         if (--session.users > 0) return
-        session.updateAudio()
+        if (!foreground) return close(session) // else it would play again on return, with no view
         session.closing = scope.launch {
             delay(keepMs)
             close(session)
@@ -154,6 +160,7 @@ class LiveSessions(
     private fun update(session: LiveSession) {
         val run = foreground && (session.users > 0 || session.closing != null)
         if (run && session.job == null) {
+            session.restart()
             session.job = scope.launch { play(session) }
         } else if (!run) {
             session.job?.cancel()

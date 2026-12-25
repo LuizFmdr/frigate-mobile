@@ -124,7 +124,7 @@ class FakeFrigateServer {
                         go2rtcStreamsJson?.let { c.replace("\"go2rtc\": {}", "\"go2rtc\": {\"streams\": $it}") } ?: c
                     })
                     path == "/api/stats" -> json(fixture("stats.json"))
-                    path == "/api/review/summary" -> json(fixture("review_summary.json"))
+                    path == "/api/review/summary" -> json(fixture("review_summary.json").replace("\"reviewed_alert\": 0", "\"reviewed_alert\": ${reviewed.size}"))
                     path == "/api/review" -> json(reviewList(request.url.queryParameter("reviewed")))
                     path == "/api/review/activity/motion" -> json(motionActivity())
                     path.startsWith("/api/review/") -> json(fixture("review.json").let { all ->

@@ -5,7 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.swipeUp
@@ -310,6 +314,24 @@ class AppUiTest {
         signInAndTrust()
         compose.waitForTag("camera_front")
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("2 unreviewed alerts").fetchSemanticsNodes().isNotEmpty() }
+        // Marked as reviewed on that tab: the count follows at once.
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForTag("review_list")
+        compose.onNodeWithTag("mark_all").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("2 unreviewed alerts").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Split screen: the picture leaves room for the rest of the camera screen. */
+    @Test @Config(qualifiers = "w411dp-h360dp-xxhdpi") fun cameraScreenIsUsableInAShortWindow() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("timeline_button")
+        compose.onNodeWithTag("mute").assertIsDisplayed()
+        val button = compose.onNodeWithTag("timeline_button")
+        val whole = button.getUnclippedBoundsInRoot()
+        assertEquals("fully visible", whole.height.value, button.getBoundsInRoot().height.value, 1f)
     }
 
     @Test fun gridPlaysLiveOnMobileDataOnlyWhenAllowed() {

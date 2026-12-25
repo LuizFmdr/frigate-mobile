@@ -3,6 +3,7 @@ package io.github.revocx35.frigatemobile.ui.review
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -86,7 +87,11 @@ private data class ReviewData(val items: List<ReviewItem>, val counts: ReviewCou
 
 /** Frigate's review queue: alerts and detections, newest first, optionally only unreviewed ones. */
 @Composable
-fun ReviewScreen(onOpen: (String) -> Unit) {
+fun ReviewScreen(
+    onOpen: (String) -> Unit,
+    /** The number of unreviewed alerts, each time it's loaded. */
+    onAlertCount: (Int) -> Unit = {},
+) {
     val conn = LocalConnection.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var onlyUnreviewed by rememberSaveable { mutableStateOf(true) }
@@ -105,6 +110,8 @@ fun ReviewScreen(onOpen: (String) -> Unit) {
             ReviewData(items, counts.await(), titles.await())
         }
     }
+    val counts = loader.value?.counts
+    LaunchedEffect(counts) { counts?.let { onAlertCount(it.unreviewedAlerts) } }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var cameraMenu by remember { mutableStateOf(false) }
@@ -135,7 +142,6 @@ fun ReviewScreen(onOpen: (String) -> Unit) {
                         ) { Icon(AppIcons.DoneAll, "Mark all as reviewed") }
                     },
                 )
-                val counts = loader.value?.counts
                 PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { CountLabel("Alerts", counts?.unreviewedAlerts) })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { CountLabel("Detections", counts?.unreviewedDetections) })

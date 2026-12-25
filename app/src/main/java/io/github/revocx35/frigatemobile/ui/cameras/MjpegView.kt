@@ -50,12 +50,21 @@ import java.util.concurrent.TimeUnit
  * reconnects with a growing pause after errors.
  */
 @Composable
-fun MjpegView(url: String, contentDescription: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit) {
+fun MjpegView(
+    url: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+    /** Frames of the current connection are arriving, or not (yet, any more). */
+    onPlaying: (Boolean) -> Unit = {},
+) {
     val conn = LocalConnection.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     var frame by remember(url) { mutableStateOf<ImageBitmap?>(null) }
     var error by remember(url) { mutableStateOf<String?>(null) }
+    var playing by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(playing) { onPlaying(playing) }
 
     LaunchedEffect(url, active) {
         if (!active) return@LaunchedEffect
@@ -63,6 +72,7 @@ fun MjpegView(url: String, contentDescription: String, modifier: Modifier = Modi
         val client = conn.http.newBuilder().readTimeout(20, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
         var backoff = 1000L
         while (isActive) {
+            playing = false
             try {
                 val call = client.newCall(Request.Builder().url(url).build())
                 withContext(Dispatchers.IO) {
@@ -80,6 +90,7 @@ fun MjpegView(url: String, contentDescription: String, modifier: Modifier = Modi
                                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: continue
                                     frame = bmp.asImageBitmap()
                                     error = null
+                                    playing = true
                                     backoff = 1000L
                                 }
                             }
@@ -94,6 +105,7 @@ fun MjpegView(url: String, contentDescription: String, modifier: Modifier = Modi
             } catch (e: Exception) {
                 error = e.toUserMessage()
             }
+            playing = false
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(15_000L)
         }

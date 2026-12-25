@@ -50,6 +50,12 @@ fun StateLight(state: PictureState, modifier: Modifier = Modifier) {
     }
 }
 
+/** Recording: a red dot in a white ring, which shows on any picture. */
+@Composable
+fun RecordingMark(modifier: Modifier = Modifier) {
+    Box(modifier.size(14.dp).semantics { contentDescription = "Recording" }.border(1.5.dp, OnPicture.content, CircleShape).padding(3.dp).background(OnPicture.alert, CircleShape))
+}
+
 /** A camera's name over the bottom of its picture, on a scrim that keeps it readable on any image. */
 @Composable
 fun PictureCaption(
@@ -62,7 +68,7 @@ fun PictureCaption(
     Row(
         modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, OnPicture.scrim)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to OnPicture.scrim)) // full strength behind the text
             .padding(start = if (compact) 10.dp else 14.dp, end = if (compact) 8.dp else 10.dp, top = if (compact) 16.dp else 28.dp, bottom = if (compact) 6.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

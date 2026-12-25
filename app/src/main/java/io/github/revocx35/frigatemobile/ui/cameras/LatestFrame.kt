@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,13 +15,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import io.github.revocx35.frigatemobile.data.Frame
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +34,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
+
+/** A picture seen before. Once it's too old to pass for what the camera sees now, it's dim under a spinner. */
+@Composable
+fun KeptPicture(frame: Frame, contentDescription: String?, contentScale: ContentScale, modifier: Modifier = Modifier) {
+    var old by remember(frame) { mutableStateOf(frame.freshForMs <= 0) }
+    LaunchedEffect(frame) {
+        delay(frame.freshForMs)
+        old = true
+    }
+    Box(modifier.fillMaxSize().then(if (old) Modifier.background(Color.Black) else Modifier), contentAlignment = Alignment.Center) {
+        Image(frame.picture.asImageBitmap(), contentDescription, contentScale = contentScale, alpha = if (old) 0.4f else 1f, modifier = Modifier.fillMaxSize())
+        if (old) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp).testTag("old_picture"))
+    }
+}
 
 /**
  * A camera's newest frame (`latest.jpg`), fetched again every [intervalMs] while the screen is resumed and the card
@@ -54,8 +74,9 @@ fun LatestFrame(camera: String, height: Int, contentDescription: String, modifie
                     }
                 }
                 if (bmp != null) {
-                    frame = bmp
-                    conn.frames.put(camera, bmp)
+                    val new = Frame(bmp)
+                    frame = new
+                    conn.frames.put(camera, new)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -67,6 +88,6 @@ fun LatestFrame(camera: String, height: Int, contentDescription: String, modifie
     }
 
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).testTag("frame_$camera")) {
-        frame?.let { Image(it.asImageBitmap(), contentDescription, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        frame?.let { KeptPicture(it, contentDescription, ContentScale.Crop) }
     }
 }

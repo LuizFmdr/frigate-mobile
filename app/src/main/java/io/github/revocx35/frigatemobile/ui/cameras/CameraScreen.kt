@@ -3,6 +3,8 @@ package io.github.revocx35.frigatemobile.ui.cameras
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.revocx35.frigatemobile.ui.theme.LocalStatusColors
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -193,11 +195,16 @@ fun CameraScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!(settings.liveQuality.full && streams.size > 1) && pictureLive) {
-                        Box(Modifier.size(8.dp).background(LocalStatusColors.current.live, CircleShape))
-                        Text("Live", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val chooseStream = settings.liveQuality.full && streams.size > 1
+                    if (pictureLive) {
+                        // Next to the stream buttons there's room for the light only.
+                        Box(
+                            Modifier.size(8.dp).background(LocalStatusColors.current.live, CircleShape)
+                                .then(if (chooseStream) Modifier.semantics { contentDescription = "Live" } else Modifier),
+                        )
+                        if (!chooseStream) Text("Live", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (settings.liveQuality.full && streams.size > 1) {
+                    if (chooseStream) {
                         SingleChoiceSegmentedButtonRow(Modifier.weight(1f, fill = false)) {
                             streams.keys.forEachIndexed { i, label ->
                                 SegmentedButton(
@@ -263,15 +270,19 @@ fun CameraScreen(
                         Box(Modifier.weight(1.5f).fillMaxHeight().background(Color.Black), contentAlignment = Alignment.Center) {
                             picture(Modifier.fillMaxWidth())
                         }
-                        LazyColumn(Modifier.weight(1f).fillMaxHeight()) {
-                            item { controls() }
-                            details()
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            controls() // stays in reach, e.g. to stop talking
+                            LazyColumn(Modifier.fillMaxSize()) { details() }
                         }
                     }
                 } else {
-                    // Upright: the picture stays at the top while the rest scrolls, so PTZ moves can be watched.
+                    // Upright: the picture stays at the top while the rest scrolls, so PTZ moves can be watched. A tall
+                    // picture, or any in a short window (split screen), leaves half of the height to the rest.
+                    val pictureMax = maxHeight / 2
                     Column(Modifier.fillMaxSize()) {
-                        picture(Modifier.fillMaxWidth())
+                        Box(Modifier.fillMaxWidth().heightIn(max = pictureMax).background(Color.Black), contentAlignment = Alignment.Center) {
+                            picture(Modifier)
+                        }
                         controls()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         LazyColumn(Modifier.fillMaxSize()) { details() }

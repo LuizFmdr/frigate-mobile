@@ -1,9 +1,5 @@
-Fixed: camera pictures no longer go black when you scroll the camera grid, switch tabs, look at a camera or come back to the app. The last picture shows at once and the live video carries on; a camera that stays off screen stops streaming after 10 seconds. Full screen live view no longer reconnects.
+Fixed: camera pictures no longer go black when you scroll, switch tabs, or look at a camera and go back. The live video carries on. After coming back to the app, the last picture shows until the video is back.
 
-New look: camera pictures fill the screen, with the name and a light that tells live from still. One or two columns of cameras. The Review tab shows how many alerts you haven't seen. A side rail in landscape and on tablets.
+New look: pictures fill the screen, with the name and a light for live or still. One or two columns. The Review tab counts new alerts. Side rail in landscape.
 
-The camera page keeps the picture on screen while you scroll, with talk, sound and full screen right under it.
-
-Review, recordings and the player show larger pictures and clearer times.
-
-Clearer sign-in, certificate check and settings. Choose the theme in one tap, and your phone's colors or the app's own (System > Appearance).
+The camera page keeps the picture in view while you scroll. Clearer sign-in, certificate check and settings.

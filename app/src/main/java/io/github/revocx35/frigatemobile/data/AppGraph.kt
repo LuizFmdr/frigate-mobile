@@ -2,6 +2,7 @@ package io.github.revocx35.frigatemobile.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.LruCache
 import coil3.ImageLoader
 import coil3.disk.DiskCache
@@ -39,12 +40,20 @@ class Connection(
     val imageLoader: ImageLoader,
     val trust: ServerTrust,
     /** The newest picture of each camera seen this session (still frames, live video), so it isn't blank when shown again. */
-    val frames: LruCache<String, Bitmap> = frameCache(),
+    val frames: LruCache<String, Frame> = frameCache(),
 )
 
+/** A camera picture and when it was taken (time since boot, in ms). */
+class Frame(val picture: Bitmap, private val taken: Long = SystemClock.elapsedRealtime()) {
+    /** How long it still passes for what the camera sees now; 0 or less when it's too old for that. */
+    val freshForMs: Long get() = taken + FRESH_MS - SystemClock.elapsedRealtime()
+
+    private companion object { const val FRESH_MS = 10_000L }
+}
+
 /** At most [maxBytes] of camera pictures; the camera seen longest ago goes first. */
-fun frameCache(maxBytes: Int = FRAME_CACHE_BYTES): LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(maxBytes) {
-    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+fun frameCache(maxBytes: Int = FRAME_CACHE_BYTES): LruCache<String, Frame> = object : LruCache<String, Frame>(maxBytes) {
+    override fun sizeOf(key: String, value: Frame) = value.picture.allocationByteCount
 }
 
 /** About 25 pictures of 640x360 (live copies) or 853x480 (still frames). */

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -63,5 +64,5 @@ fun ComposeContentTestRule.signIn(server: String, user: String, password: String
     onNodeWithTag("user").performTextClearance()
     onNodeWithTag("user").performTextInput(user)
     onNodeWithTag("password").performTextInput(password)
-    onNodeWithTag("sign_in").performClick()
+    onNodeWithTag("sign_in").performScrollTo().performClick()
 }
