@@ -32,8 +32,9 @@ application id, so it installs next to the original and shares no data with it. 
   cameras' G.711 audio arrives as FLAC that Android can't decode, so the app decodes it itself, and raises the
   usually very quiet camera sound automatically),
   with a choice between the camera's streams (e.g. main/sub). Cameras without a go2rtc stream fall back to Frigate's
-  MJPEG feed (three quality levels, optional detection boxes). Full screen in landscape with pinch and double tap to
-  zoom; streams only while open.
+  MJPEG feed (three quality levels, optional detection boxes). The picture stays on screen while the switches and
+  activity below it scroll (beside them in landscape), so PTZ moves can be watched. Full screen in landscape with
+  pinch and double tap to zoom; streams only while open.
 - **Two-way audio:** tap the microphone on a camera with a speaker to talk through it, tap again to stop (like
   Frigate's web UI: WebRTC to go2rtc's backchannel). Shown when Frigate's go2rtc reports the camera can receive audio,
   e.g. a Tapo (`tapo://` source with the TP-Link cloud password), an XMeye/DVRIP camera (`dvrip://…?backchannel=1`) or
