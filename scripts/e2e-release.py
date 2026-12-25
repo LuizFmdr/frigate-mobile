@@ -24,7 +24,7 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 
-PKG = "io.github.revocx35.frigatemobile"
+PKG = "io.github.luizfmdr.frigatemobile"
 DEV_CONTAINER = "frigate-mobile-dev"  # scripts/dev-frigate.sh
 SDK = os.environ.get("ANDROID_HOME", "/opt/android-sdk")
 ADB = os.path.join(SDK, "platform-tools", "adb")
@@ -182,7 +182,7 @@ def launch(expect=None, rid=None, attempts=3):
     freshly started process while it removes the old task ("failed to attach"), leaving the home screen."""
     for i in range(attempts):
         time.sleep(2)
-        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/io.github.revocx35.frigatemobile.MainActivity")
         try:
             return find(contains=expect, rid=rid, timeout=30) if rid else find(contains=expect, timeout=30)
         except AssertionError:
