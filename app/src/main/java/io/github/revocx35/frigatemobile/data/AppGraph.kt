@@ -134,6 +134,7 @@ class AppGraph(val context: Context, cipher: SecretCipher = KeystoreCipher()) {
     /** Signs out locally (Frigate's JWT can't be revoked server-side; it is forgotten here). */
     fun signOut() {
         _signedOutReason.value = null
+        settings.lastNotified = 0.0 // the next account starts with the alerts from then on
         disconnect()
         io.launch { context.cacheDir.resolve("images").deleteRecursively() }
     }

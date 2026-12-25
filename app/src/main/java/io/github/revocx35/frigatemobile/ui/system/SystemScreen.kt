@@ -72,7 +72,7 @@ fun SystemScreen(graph: AppGraph) {
         topBar = {
             TopAppBar(
                 title = { Text("System") },
-                actions = { IconButton(onClick = loader::reload) { Icon(AppIcons.Refresh, "Refresh") } },
+                actions = { IconButton(onClick = loader::refresh) { Icon(AppIcons.Refresh, "Refresh") } },
             )
         },
     ) { padding ->
@@ -87,7 +87,7 @@ fun SystemScreen(graph: AppGraph) {
             SectionTitle("Notifications")
             ListItem(
                 headlineContent = { Text("Alert notifications") },
-                supportingContent = { Text("Checks for new unreviewed alerts every 15 minutes") },
+                supportingContent = { Text("Checks for new unreviewed alerts about every 15 minutes") },
                 leadingContent = { Icon(AppIcons.Notifications, null) },
                 trailingContent = {
                     Switch(

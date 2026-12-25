@@ -53,9 +53,9 @@ application id, so it installs next to the original and shares no data with it. 
   which added the REST endpoint for them). Switching recording off asks first.
 - **System:** Frigate version and update notice, uptime, detector inference speed, CPU/GPU load, storage use and
   per-camera FPS.
-- **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked every 15
-  minutes. Thumbnails are hidden on the lock screen. The app tells you when the checks stop, because the session ended
-  or the server's certificate changed.
+- **Notifications (optional):** new unreviewed alerts (optionally detections) with thumbnail, checked about every 15
+  minutes (Android can delay this to save battery). Thumbnails are hidden on the lock screen. The app tells you when
+  the checks stop, because the session ended or the server's certificate changed.
 - **App icon:** the built-in camera or frigate-bird icon (changes the launcher icon), or your own image, shown
   in the app and addable to the home screen as a shortcut (Android doesn't let apps use an arbitrary image as their
   launcher icon).
@@ -76,7 +76,8 @@ openssl s_client -connect <host>:8971 </dev/null 2>/dev/null | openssl x509 -noo
 ```
 
 Frigate makes a new certificate when its container is recreated, unless `/etc/letsencrypt/live/frigate` is a volume. The
-app then shows the new fingerprint next to the old one and goes on when you trust it.
+app then shows the new fingerprint next to the old one and goes on when you trust it. If you tap Cancel to compare first,
+it asks again when you refresh or come back to the app.
 
 Tested against **Frigate 0.18.3** (live, end to end). The API it uses exists since 0.14; camera switches need 0.17+.
 

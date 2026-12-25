@@ -1,5 +1,6 @@
 package io.github.revocx35.frigatemobile
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
@@ -18,6 +19,10 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.revocx35.frigatemobile.data.AppGraph
 import io.github.revocx35.frigatemobile.data.IconChoice
@@ -348,6 +353,53 @@ class AppUiTest {
         compose.waitForTag("review_1795126902.662355-03axi9")
         assertEquals("the old certificate must not stay trusted", frigate.cert.certificate, graph.trust.pinned)
         assertNotNull("still signed in", graph.accounts.account.value)
+    }
+
+    private fun asksToTrust() = compose.onAllNodesWithTag("trust_cert").fetchSemanticsNodes().isNotEmpty()
+
+    /** The grid keeps showing its old data without an error box, so Retry isn't there to ask again. */
+    @Test fun refreshAsksAgainAboutACertificateTheUserCancelled() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        compose.waitForTag("trust_cert")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(5_000) { !asksToTrust() }
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        compose.waitForTag("trust_cert")
+    }
+
+    @Test fun comingBackAsksAgainAboutACertificateTheUserCancelled() {
+        val phone = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides phone) { AppRoot(graph, MutableStateFlow(null)) } }
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        compose.waitForTag("trust_cert")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(5_000) { !asksToTrust() }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.waitForTag("trust_cert")
+    }
+
+    /** A second certificate while the user compares the first: Trust pins the one on screen, then the app asks again. */
+    @Test fun trustPinsTheCertificateOnScreen() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        val shown = frigate.cert.certificate
+        compose.waitForText(ServerTrust.sha256(shown))
+        frigate.recreateWithNewCertificate()
+        val other = frigate.cert.certificate
+        compose.waitUntil(15_000) { graph.trust.rejected.value == other }
+        compose.onNodeWithTag("trust_cert").performClick()
+        assertEquals(shown, graph.trust.pinned)
+        compose.waitForText(ServerTrust.sha256(other))
+        assertEquals(shown, graph.trust.pinned)
     }
 
     @Test fun birdIconSwitchesLauncherEntry() {

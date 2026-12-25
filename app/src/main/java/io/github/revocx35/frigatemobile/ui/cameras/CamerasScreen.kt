@@ -76,7 +76,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = { Text("Cameras") },
                 actions = {
-                    IconButton(onClick = { loader.reload(); tick++ }) { Icon(AppIcons.Refresh, "Refresh") }
+                    IconButton(onClick = { loader.refresh(); tick++ }) { Icon(AppIcons.Refresh, "Refresh") }
                 },
             )
         },
@@ -89,7 +89,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
             }
             PullToRefreshBox(
                 isRefreshing = loader.refreshing,
-                onRefresh = { loader.reload(); tick++ },
+                onRefresh = { loader.refresh(); tick++ },
                 modifier = Modifier.padding(padding).fillMaxSize(),
             ) {
                 LazyVerticalGrid(

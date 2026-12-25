@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -64,13 +66,14 @@ fun AppRoot(graph: AppGraph, openReview: MutableStateFlow<String?>) {
                 MainNav(graph, conn, settings, openReview)
                 // Android 17: the permission can be missing after an upgrade or when the user takes it back.
                 LocalNetworkPermissionPrompt(conn.account.address) { graph.reload() }
-                val rejected by graph.trust.rejected.collectAsState()
-                val dismissed by graph.trust.dismissed.collectAsState()
-                rejected?.takeIf { it != dismissed }?.let { cert ->
+                // Back from checking the fingerprint on the server, for example.
+                LifecycleEventEffect(Lifecycle.Event.ON_START) { graph.trust.askAgain() }
+                val question by graph.trust.question.collectAsState()
+                question?.let { cert ->
                     CertificateDialog(
                         cert, changed = true, previous = graph.trust.pinned,
                         onTrust = { graph.trustCertificate(cert) },
-                        onCancel = { graph.trust.dismissed.value = cert },
+                        onCancel = graph.trust::dismiss,
                     )
                 }
             }

@@ -34,7 +34,9 @@ class AlertWorkerTest {
         assertEquals(SignInResult.Ok, runBlocking { graph.signIn(address, "admin", "demo-pass", remember) })
     }
 
-    private fun run(): ListenableWorker.Result = runBlocking { TestListenableWorkerBuilder<AlertWorker>(app).build().doWork() }
+    /** [attempt] 1 is the last one: a failed first attempt (0) is retried. */
+    private fun run(attempt: Int = 1): ListenableWorker.Result =
+        runBlocking { TestListenableWorkerBuilder<AlertWorker>(app).setRunAttemptCount(attempt).build().doWork() }
 
     @Test fun notifiesNewAlertsOnce() {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -62,6 +64,17 @@ class AlertWorkerTest {
         assertFalse(scheduled())
         signIn()
         assertTrue("the switch is on, so the checks must run", scheduled())
+    }
+
+    @Test fun signingInAgainDoesNotNotifyOldAlerts() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        signIn()
+        graph.settings.update { it.copy(alertNotifications = true) }
+        graph.settings.lastNotified = 1_000.0 // older than both fixture items
+        graph.signOut()
+        signIn()
+        run()
+        assertEquals(0, notifications().size)
     }
 
     @Test fun signInDoesNotStartChecksTheUserTurnedOff() {
@@ -96,13 +109,14 @@ class AlertWorkerTest {
         assertEquals(0, notifications().size)
     }
 
-    /** retry() would back off for up to 5 hours; the next periodic run is at most 15 minutes away. */
+    /** One quick retry. More would back off for up to 5 hours; the next periodic run is 15 minutes away. */
     @Test fun anOutageDoesNotDelayTheNextChecks() {
         signIn()
         graph.settings.update { it.copy(alertNotifications = true) }
         graph.settings.lastNotified = 1_000.0
         frigate.close()
-        assertEquals(ListenableWorker.Result.success(), run())
+        assertEquals(ListenableWorker.Result.retry(), run(attempt = 0))
+        assertEquals(ListenableWorker.Result.success(), run(attempt = 1))
         assertEquals("nothing may be skipped", 1_000.0, graph.settings.lastNotified, 0.0)
     }
 

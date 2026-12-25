@@ -13,7 +13,7 @@ import java.awt.Color
 import java.awt.GradientPaint
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
 
 /**
@@ -24,11 +24,12 @@ class FakeFrigateServer {
     @Volatile var cert: HeldCertificate = newCertificate()
         private set
 
-    private fun newCertificate(): HeldCertificate = HeldCertificate.Builder().commonName("frigate").addSubjectAlternativeName("localhost").build()
+    /** Names no host, like Frigate's own: only the pin can let a connection through. */
+    private fun newCertificate(): HeldCertificate = HeldCertificate.Builder().commonName("*").build()
     private var server = MockWebServer()
-    val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val requests: MutableList<String> = CopyOnWriteArrayList()
     /** Messages received on Frigate's websocket (/ws), e.g. PTZ commands. */
-    val wsMessages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val wsMessages: MutableList<String> = CopyOnWriteArrayList()
     /** go2rtc MSE streams: refused (403) like a camera without a go2rtc stream. */
     @Volatile var mseAvailable = false
     @Volatile var reviewed = mutableSetOf<String>()
@@ -63,7 +64,8 @@ class FakeFrigateServer {
     /** Restarts on the same port with a new certificate, as recreating Frigate's container does. */
     fun recreateWithNewCertificate() = restart(newCertificate())
 
-    private fun restart(certificate: HeldCertificate) {
+    /** Restarts on the same port with [certificate]. */
+    fun restart(certificate: HeldCertificate) {
         val port = server.port
         server.close()
         cert = certificate

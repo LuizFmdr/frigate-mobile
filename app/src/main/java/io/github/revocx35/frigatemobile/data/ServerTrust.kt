@@ -57,8 +57,17 @@ class ServerTrust(context: Context) : X509ExtendedTrustManager() {
     /** The untrusted certificate of the last connection to [serverHost]; null once a connection succeeds. */
     val rejected: StateFlow<X509Certificate?> = _rejected.asStateFlow()
 
-    /** A [rejected] certificate the user looked at and didn't trust: not shown again until they press Retry. */
-    val dismissed = MutableStateFlow<X509Certificate?>(null)
+    private val _question = MutableStateFlow<X509Certificate?>(null)
+
+    /**
+     * The changed certificate to ask the signed-in user about. It stays the same until they answer, so Trust never
+     * pins another one than they compared. Without a pin there is no question: that server had a certificate Android
+     * trusts, so another one (a hotel's sign-in page, for example) is an error and not something to trust in one tap.
+     */
+    val question: StateFlow<X509Certificate?> = _question.asStateFlow()
+
+    /** The last certificate the user didn't trust: not asked about again until [askAgain]. */
+    private var dismissed: X509Certificate? = null
 
     val socketFactory: SSLSocketFactory = SSLContext.getInstance("TLS").apply { init(null, arrayOf(this@ServerTrust), null) }.socketFactory
 
@@ -66,9 +75,37 @@ class ServerTrust(context: Context) : X509ExtendedTrustManager() {
 
     val hostnameVerifier = HostnameVerifier { host, session -> verifyHost(host, session) }
 
+    @Synchronized
     fun resetRejected() {
-        dismissed.value = null
+        dismissed = null
+        _question.value = null
         _rejected.value = null
+    }
+
+    @Synchronized
+    private fun reject(cert: X509Certificate) {
+        _rejected.value = cert
+        if (pinned != null && _question.value == null && cert != dismissed) _question.value = cert
+    }
+
+    @Synchronized
+    private fun accept() {
+        _question.value = null
+        _rejected.value = null
+    }
+
+    /** The user doesn't trust the certificate in [question]. */
+    @Synchronized
+    fun dismiss() {
+        dismissed = _question.value
+        _question.value = null
+    }
+
+    /** The user wants to go on (refresh, back in the app): ask again if the certificate is still not trusted. */
+    @Synchronized
+    fun askAgain() {
+        dismissed = null
+        _rejected.value?.let(::reject)
     }
 
     fun pin(cert: X509Certificate) {
@@ -86,9 +123,11 @@ class ServerTrust(context: Context) : X509ExtendedTrustManager() {
     private fun isPinnedLeaf(chain: Array<out java.security.cert.Certificate>?): Boolean = pinned != null && chain?.firstOrNull() == pinned
 
     private fun verifyHost(host: String, session: SSLSession): Boolean {
-        if (defaultVerifier.verify(host, session)) return true
-        if (!host.equals(serverHost, ignoreCase = true)) return false
-        return isPinnedLeaf(runCatching { session.peerCertificates }.getOrNull())
+        val isServer = host.equals(serverHost, ignoreCase = true)
+        val ok = defaultVerifier.verify(host, session) || (isServer && isPinnedLeaf(runCatching { session.peerCertificates }.getOrNull()))
+        // Here and not in check(): a resumed TLS session skips the certificate check, but not this one.
+        if (ok && isServer) accept()
+        return ok
     }
 
     private fun check(chain: Array<X509Certificate>, host: String?, viaSystem: () -> Unit) {
@@ -97,11 +136,10 @@ class ServerTrust(context: Context) : X509ExtendedTrustManager() {
         } catch (e: CertificateException) {
             if (host == null || !host.equals(serverHost, ignoreCase = true)) throw e
             if (!isPinnedLeaf(chain)) {
-                _rejected.value = chain[0]
+                reject(chain[0])
                 throw e
             }
         }
-        if (host.equals(serverHost, ignoreCase = true)) _rejected.value = null
     }
 
     private fun hostOf(socket: Socket?): String? = (socket as? SSLSocket)?.handshakeSession?.peerHost

@@ -55,8 +55,12 @@ app/
   `AppGraph` disconnects and the sign-in screen shows "Your Frigate session has ended". With a password, only a refused
   sign-in (400, 401, 404, 422) does the same. When the server can't answer (5xx, 429, no connection, or the request is
   cancelled), the request fails, the account stays, and the next sign-in waits 15 s after an HTTP error.
-- Changed certificate: a handshake that fails on trust sets `ServerTrust.rejected`. `AppRoot` shows the dialog over any
-  screen, and `AppGraph.trustCertificate()` replaces the pin and reloads the screens without a new sign-in.
+- Changed certificate: a handshake that fails on trust sets `ServerTrust.rejected`, and `ServerTrust.question` if the
+  server has a pin. `AppRoot` shows the question over any screen, and `AppGraph.trustCertificate()` replaces the pin and
+  reloads the screens without a new sign-in. The question keeps its certificate until the user answers or the pinned one
+  is back. After Cancel, a refresh (`Loader.refresh`) or a return to the app asks again.
+- A server without a pin (a certificate from an authority Android trusts) gets no question, only the error. To pin a
+  self-signed certificate there, sign out and in again.
 
 ## 3. Frigate API facts the code relies on (verified on 0.18.3, source read from the image)
 
@@ -182,9 +186,9 @@ app/
   changes (seen on the emulator: full screen 1.25x too wide, right side cut off). Every `PlayerView` therefore calls
   `setEnableComposeSurfaceSyncWorkaround(true)`; Media3 applies it only on API 34.
 - **Notifications by polling** (WorkManager, 15 min): Frigate's own push uses Web Push for browsers. No foreground
-  service, nothing runs while notifications are off. A failed check returns success, because WorkManager's retry
-  backoff grows to 5 hours. A "Camera alerts stopped" notification tells the user when the session ended or the
-  certificate changed.
+  service, nothing runs while notifications are off. A failed check is tried once more after 30 s, when the network or
+  VPN may be up, and then waits for the next period, because WorkManager's retry backoff grows to 5 hours. A "Camera
+  alerts stopped" notification tells the user when the session ended or the certificate changed.
 - **App icon.** Android can't set an arbitrary image as an app's launcher icon. Built-in icons switch via
   activity-aliases (one enabled at a time; enable the new one before disabling the old). A custom image is picked
   with the system photo picker (no storage permission), stored privately, shown in the app and offered as a pinned
@@ -210,10 +214,11 @@ Assets: the Frigate password, the session JWT (full access to cameras and record
 | Other apps on the phone | `MainActivity` is exported (launcher aliases need it): it keeps only a non-blank review id from an intent and drops the rest. |
 | CSRF | Not applicable to a native client; Frigate's `X-CSRF-TOKEN` header is sent on writes as Frigate requires. |
 
-Tests for these paths: `core/.../SessionTest.kt` (cookie scope, CSRF, re-login, refresh, wrong/rate-limited
-login, custom cookie name, failed or cancelled renewal), `app/.../AppUiTest.kt` (pinning dialog, refused and changed
-certificate, cleartext refused, expired session with/without password, sign-out forgets secrets), `RedirectTest.kt` (no
-cookie or password after a redirect), `AccountStoreTest.kt` (encryption at rest), `core/.../LiveSocketsTest.kt` (cookie on websocket upgrades, refused
+Tests for these paths: `core/.../SessionTest.kt` (cookie scope, CSRF, re-login, refresh, wrong/rate-limited login,
+custom cookie name, failed or cancelled renewal), `app/.../AppUiTest.kt` (pinning dialog, refused and changed
+certificate, cleartext refused, expired session with/without password, sign-out forgets secrets), `ServerTrustTest.kt`
+(when the app asks about a changed certificate), `RedirectTest.kt` (no cookie or password after a redirect),
+`AccountStoreTest.kt` (encryption at rest), `core/.../LiveSocketsTest.kt` (cookie on websocket upgrades, refused
 stream → Forbidden, PTZ topic/payloads, WebRTC signaling incl. refused stream and go2rtc errors).
 
 ## 6. Platform constraints

@@ -34,9 +34,9 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * Checks Frigate for new, unreviewed alerts (and optionally detections) every 15 minutes (Android's minimum for
- * periodic work) and posts a notification with the thumbnail. Frigate's own push notifications need a browser
- * (Web Push), so the app polls instead; nothing runs while the user has notifications off.
+ * Checks Frigate for new, unreviewed alerts (and optionally detections) about every 15 minutes (Android's minimum
+ * for periodic work; battery saving can delay it) and posts a notification with the thumbnail. Frigate's own push
+ * notifications need a browser (Web Push), so the app polls instead; nothing runs while the user has notifications off.
  */
 class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -73,8 +73,10 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         } catch (_: FrigateException.Unauthorized) {
             Result.success()
         } catch (_: Exception) {
+            // Once more in 30 s: after sleep the network or the VPN may not be up yet. Not more often: the backoff grows
+            // up to 5 h and would hold back the checks long after the server is back.
+            if (runAttemptCount == 0) return Result.retry()
             if (graph.trust.rejected.value != null) notifyStopped(applicationContext, "The server's certificate changed. Open the app to check it.")
-            // Not retry(): its growing backoff (up to 5 h) would hold back the checks long after the server is back.
             Result.success()
         }
     }
