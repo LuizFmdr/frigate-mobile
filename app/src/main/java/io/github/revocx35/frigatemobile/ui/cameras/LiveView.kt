@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,7 +128,8 @@ fun LiveView(
             overlay(false)
         }
     } else {
-        MseView(session, camera, contentDescription, muted, modifier, contentScale, overlay)
+        // Another stream gets its own surface, so a session only ever knows the views that show it.
+        key(session) { MseView(session, camera, contentDescription, muted, modifier, contentScale, overlay) }
     }
 }
 
@@ -154,17 +156,9 @@ private fun MseView(
         onDispose { if (!muted) sessions.listen(session, false) }
     }
     val exo = session.player
-    // This view's surface has shown a frame of the current player (each new surface gets its own first frame).
-    var rendered by remember(exo) { mutableStateOf(false) }
-    DisposableEffect(exo) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() { rendered = true }
-        }
-        exo?.addListener(listener)
-        onDispose { exo?.removeListener(listener) }
-    }
-    val live = rendered && session.showingVideo
     var view by remember { mutableStateOf<PlayerView?>(null) }
+    // Not while another view has the video: this one's surface keeps an old frame then.
+    val live = session.showingVideo && view != null && session.shownOn === view
     LaunchedEffect(view, exo, live) {
         val v = view ?: return@LaunchedEffect
         if (!live || exo == null) return@LaunchedEffect
@@ -178,7 +172,7 @@ private fun MseView(
     LaunchedEffect(live) { if (live) cover.animateTo(0f, tween(COVER_FADE_MS)) else cover.snapTo(1f) }
 
     Box(modifier.background(Color.Black).testTag("live").semantics { this.contentDescription = contentDescription }, contentAlignment = Alignment.Center) {
-        exo?.let { player ->
+        if (exo != null) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -189,11 +183,11 @@ private fun MseView(
                     }
                 },
                 update = { v ->
-                    v.player = player
+                    session.attach(v)
                     v.resizeMode = if (contentScale == ContentScale.Crop) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                 },
                 onRelease = { v ->
-                    v.player = null
+                    session.detach(v)
                     if (view === v) view = null
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -298,6 +292,7 @@ private suspend fun LiveSession.playOnce(attempt: Attempt, context: Context, con
         override fun onRenderedFirstFrame() {
             everPlayed = true
             showingVideo = true
+            firstFrameRendered()
             status = null
             failures = 0
         }
@@ -366,6 +361,7 @@ private suspend fun LiveSession.playOnce(attempt: Attempt, context: Context, con
     } finally {
         player = null
         showingVideo = false
+        shownOn = null
         exo.release()
         mse.close()
     }

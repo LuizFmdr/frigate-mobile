@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,6 +32,9 @@ class LiveSession internal constructor(val stream: String) {
     /** Decoded video is reaching the screen. */
     var showingVideo by mutableStateOf(false)
         internal set
+    /** The view whose surface has a frame of the current player. */
+    var shownOn by mutableStateOf<PlayerView?>(null)
+        internal set
     /** Why the last try failed, while it reconnects. */
     var status by mutableStateOf<String?>(null)
         internal set
@@ -48,6 +52,34 @@ class LiveSession internal constructor(val stream: String) {
     internal var listeners = 0
     internal var job: Job? = null
     internal var closing: Job? = null
+
+    /**
+     * The views that want the video, newest last. A player draws on one surface only, and two screens are composed at
+     * once while one opens or a back swipe is held: the newest gets it, and gives it back if the swipe is cancelled.
+     */
+    private val views = mutableListOf<PlayerView>()
+
+    internal fun attach(view: PlayerView) {
+        if (view !in views) views += view
+        giveVideoToNewest()
+    }
+
+    internal fun detach(view: PlayerView) {
+        views -= view
+        giveVideoToNewest()
+        view.player = null
+    }
+
+    private fun giveVideoToNewest() {
+        val newest = views.lastOrNull()
+        if (shownOn !== newest) shownOn = null
+        newest?.player = player // before the others let go, so the decoder always has a surface
+        views.forEach { if (it !== newest) it.player = null }
+    }
+
+    internal fun firstFrameRendered() {
+        shownOn = views.lastOrNull()
+    }
 
     internal fun restart() = attempts.update { it.copy(generation = it.generation + 1) }
 

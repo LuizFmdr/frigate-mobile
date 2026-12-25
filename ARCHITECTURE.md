@@ -175,7 +175,9 @@ app/
   or opening a camera disposes the whole grid; a new socket and player then took ~0.3-0.9 s (emulator, 100 ms RTT) of
   black and spinner before the first frame. So the player belongs to `LiveSessions` (per connection, keyed by go2rtc
   stream), not to the view: a view attaches its SurfaceView to the session's ExoPlayer, which keeps decoding into
-  Media3's placeholder surface while no view shows it, and the next view gets frames at once. The camera screen shares
+  Media3's placeholder surface while no view shows it, and the next view gets frames at once. A player draws on one
+  surface only, and during a back swipe the grid and the camera screen are both composed: the session gives the video to
+  the newest view and back to the older one when the newer leaves (swipe cancelled). The camera screen shares
   the grid's session when it plays the same stream, and full screen no longer reconnects. A session nobody shows closes
   after 10 s (`KEEP_MS`), so a camera that stays off screen uses no data or decoder; in the background all sessions stop
   (those nobody shows close) and the shown ones restart on return. Until a view's surface has a frame, it shows the
