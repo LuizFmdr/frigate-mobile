@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -61,7 +63,7 @@ class AppUiTest {
         assertTrue(account.remembersPassword)
         assertEquals("demo-pass", graph.accounts.credentials(account)!!.password)
         assertFalse("token must be stored encrypted", account.tokenEnc!!.contains("eyJ"))
-        assertEquals(1, graph.trust.pinned().size)
+        assertEquals(frigate.cert.certificate, graph.trust.pinned)
         assertTrue(frigate.requests.contains("POST /api/login"))
     }
 
@@ -176,6 +178,28 @@ class AppUiTest {
         assertTrue(frigate.wsMessages.all { "\"topic\":\"front/ptz\"" in it })
     }
 
+    /** The camera keeps moving until STOP: leaving the button's screen right after a tap must not lose it. */
+    @Test fun ptzStopsWhenTheButtonGoesAwayDuringATap() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("ptz_left")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("ptz_left").performTouchInput { down(center); up() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        // The clock stands still between frames, so the button is gone before the tap's delayed STOP is due.
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithContentDescription("Exit full screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { frigate.wsMessages.any { "MOVE_LEFT" in it } }
+        compose.waitUntil(5_000) { frigate.wsMessages.any { "STOP" in it } }
+        assertEquals(1, frigate.wsMessages.count { "STOP" in it })
+    }
+
     @Test fun talkButtonOnlyForCamerasWithASpeaker() {
         start()
         signInAndTrust()
@@ -232,6 +256,32 @@ class AppUiTest {
         assertTrue(frigate.requests.any { it == "GET /live/mse/api/ws" })
     }
 
+    /** Recreating Frigate's container makes a new certificate: the app says so and goes on once the user trusts it. */
+    @Test fun changedCertificateIsShownAndReplacesTheOldOne() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        val old = frigate.cert.certificate
+        frigate.recreateWithNewCertificate()
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForText("certificate changed")
+        compose.onNodeWithText(ServerTrust.sha256(frigate.cert.certificate)).assertExists()
+        compose.onNodeWithText(ServerTrust.sha256(old)).assertExists()
+
+        // Not trusted: the dialog stays away, and Retry asks again.
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForText("Retry")
+        assertTrue(compose.onAllNodesWithTag("trust_cert").fetchSemanticsNodes().isEmpty())
+        assertEquals(old, graph.trust.pinned)
+        compose.onNodeWithText("Retry").performClick()
+        compose.waitForTag("trust_cert")
+
+        compose.onNodeWithTag("trust_cert").performClick()
+        compose.waitForTag("review_1795126902.662355-03axi9")
+        assertEquals("the old certificate must not stay trusted", frigate.cert.certificate, graph.trust.pinned)
+        assertNotNull("still signed in", graph.accounts.account.value)
+    }
+
     @Test fun birdIconSwitchesLauncherEntry() {
         start()
         signInAndTrust()
@@ -273,6 +323,19 @@ class AppUiTest {
         compose.onNodeWithTag("tab_review").performClick()
         compose.waitForText("session has ended")
         assertNull(graph.accounts.account.value)
+    }
+
+    /** Frigate restarting (503) while the session needs renewal must not forget the password. */
+    @Test fun failedRenewalKeepsTheAccount() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.rotateSession()
+        frigate.loginStatus = 503
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForText("renew the session")
+        assertTrue(graph.accounts.account.value!!.remembersPassword)
+        assertNotNull(graph.connection.value)
     }
 
     @Test fun expiredSessionRenewedWithStoredPassword() {

@@ -144,7 +144,7 @@ fun SystemScreen(graph: AppGraph) {
                 supportingContent = { Text("${account.server} · ${account.role}") },
                 leadingContent = { Icon(AppIcons.Person, null) },
             )
-            graph.trust.pinned().firstOrNull()?.let { cert ->
+            graph.trust.pinned?.let { cert ->
                 ListItem(
                     headlineContent = { Text("Trusted certificate: ${ServerTrust.commonName(cert)}") },
                     supportingContent = { Text("SHA-256 " + ServerTrust.sha256(cert), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },

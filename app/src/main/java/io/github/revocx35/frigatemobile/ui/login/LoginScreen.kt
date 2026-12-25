@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -50,12 +50,11 @@ import io.github.revocx35.frigatemobile.data.AppGraph
 import io.github.revocx35.frigatemobile.data.ServerTrust
 import io.github.revocx35.frigatemobile.data.SignInResult
 import io.github.revocx35.frigatemobile.ui.LocalNetworkAccess
+import io.github.revocx35.frigatemobile.ui.components.CertificateDialog
 import io.github.revocx35.frigatemobile.ui.system.AppLogo
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.security.cert.X509Certificate
-import java.text.DateFormat
 
 /**
  * Sign-in: server address (HTTPS only), Frigate username and password. A self-signed certificate (Frigate's
@@ -67,9 +66,10 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf(graph.accounts.lastServer ?: "") }
     var user by rememberSaveable { mutableStateOf(graph.accounts.lastUser ?: "") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // Not saveable: Android would write it to disk unencrypted with the activity's state.
+    var password by remember { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
-    var remember by rememberSaveable { mutableStateOf(true) }
+    var stay by rememberSaveable { mutableStateOf(true) }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf(reason) }
     var pendingCert by rememberSaveable { mutableStateOf<ByteArray?>(null) }
@@ -93,9 +93,9 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
                 askLan = true
                 return@launch
             }
-            when (val r = graph.signIn(address, user, password, remember)) {
+            when (val r = graph.signIn(address, user, password, stay)) {
                 SignInResult.Ok -> password = ""
-                is SignInResult.UntrustedCertificate -> pendingCert = r.chain.first().encoded
+                is SignInResult.UntrustedCertificate -> pendingCert = r.cert.encoded
                 is SignInResult.Failed -> error = r.message
             }
             busy = false
@@ -149,7 +149,7 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
                     modifier = Modifier.fillMaxWidth().testTag("password"),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = remember, onCheckedChange = { remember = it }, modifier = Modifier.testTag("remember"))
+                    Checkbox(checked = stay, onCheckedChange = { stay = it }, modifier = Modifier.testTag("remember"))
                     Column {
                         Text("Stay signed in")
                         Text(
@@ -177,8 +177,11 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
         if (cert == null) {
             pendingCert = null
         } else {
+            val previous = graph.trust.pinned
             CertificateDialog(
                 cert,
+                changed = previous != null,
+                previous = previous,
                 onTrust = {
                     graph.trust.pin(cert)
                     pendingCert = null
@@ -206,32 +209,4 @@ fun LoginScreen(graph: AppGraph, reason: String?) {
             dismissButton = { TextButton(onClick = { lanDenied = false }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun CertificateDialog(cert: X509Certificate, onTrust: () -> Unit, onCancel: () -> Unit) {
-    val df = DateFormat.getDateInstance(DateFormat.MEDIUM)
-    AlertDialog(
-        onDismissRequest = onCancel,
-        icon = { Icon(AppIcons.Shield, null) },
-        title = { Text("Trust this certificate?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Android doesn't trust the server's certificate. Frigate creates its own (self-signed) certificate, so this " +
-                        "is expected the first time. Compare the fingerprint with your server's before trusting it:",
-                )
-                Text("Name: ${ServerTrust.commonName(cert)}")
-                Text("Valid until: ${df.format(cert.notAfter)}")
-                Text("SHA-256:", style = MaterialTheme.typography.labelMedium)
-                Text(ServerTrust.sha256(cert), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("fingerprint"))
-                Text(
-                    "On the server: openssl s_client -connect HOST:8971 </dev/null | openssl x509 -noout -fingerprint -sha256",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onTrust, modifier = Modifier.testTag("trust_cert")) { Text("Trust") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
-    )
 }

@@ -33,6 +33,7 @@ import io.github.revocx35.frigatemobile.data.AppSettings
 import io.github.revocx35.frigatemobile.data.Connection
 import io.github.revocx35.frigatemobile.ui.cameras.CameraScreen
 import io.github.revocx35.frigatemobile.ui.cameras.CamerasScreen
+import io.github.revocx35.frigatemobile.ui.components.CertificateDialog
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import io.github.revocx35.frigatemobile.ui.login.LoginScreen
 import io.github.revocx35.frigatemobile.ui.player.PlayerScreen
@@ -61,6 +62,17 @@ fun AppRoot(graph: AppGraph, openReview: MutableStateFlow<String?>) {
                 // Re-check the role (an admin may have changed it) and keep it current.
                 LaunchedEffect(conn.session) { runCatching { graph.updateRole(conn.client.profile().role) } }
                 MainNav(graph, conn, settings, openReview)
+                // Android 17: the permission can be missing after an upgrade or when the user takes it back.
+                LocalNetworkPermissionPrompt(conn.account.address) { graph.reload() }
+                val rejected by graph.trust.rejected.collectAsState()
+                val dismissed by graph.trust.dismissed.collectAsState()
+                rejected?.takeIf { it != dismissed }?.let { cert ->
+                    CertificateDialog(
+                        cert, changed = true, previous = graph.trust.pinned,
+                        onTrust = { graph.trustCertificate(cert) },
+                        onCancel = { graph.trust.dismissed.value = cert },
+                    )
+                }
             }
         }
       }

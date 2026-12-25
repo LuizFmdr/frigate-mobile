@@ -59,6 +59,7 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             val fresh = severities.flatMap { conn.client.reviews(severity = it, reviewed = false, after = since, limit = 20) }
                 .filter { it.startTime > since }
                 .sortedBy { it.startTime }
+            clearStopped(applicationContext)
             if (fresh.isEmpty()) return Result.success()
             settings.lastNotified = fresh.maxOf { it.startTime }
             val names = runCatching { conn.client.config().cameras.associate { it.name to it.title } }.getOrDefault(emptyMap())
@@ -72,7 +73,9 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         } catch (_: FrigateException.Unauthorized) {
             Result.success()
         } catch (_: Exception) {
-            Result.retry()
+            if (graph.trust.rejected.value != null) notifyStopped(applicationContext, "The server's certificate changed. Open the app to check it.")
+            // Not retry(): its growing backoff (up to 5 h) would hold back the checks long after the server is back.
+            Result.success()
         }
     }
 
@@ -89,6 +92,7 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         const val CHANNEL = "alerts"
         const val EXTRA_REVIEW_ID = "review_id"
         private const val MAX_PER_RUN = 5
+        private const val STOPPED_ID = 1
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<AlertWorker>(15, TimeUnit.MINUTES)
@@ -116,8 +120,30 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
                 NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-        fun notify(context: Context, item: ReviewItem, cameraTitle: String, thumb: Bitmap?) {
+        /** Tells the user that no alerts will come until they open the app, instead of failing silently. */
+        fun notifyStopped(context: Context, reason: String) = post(
+            context, STOPPED_ID,
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Camera alerts stopped")
+                .setContentText(reason)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+                .setContentIntent(PendingIntent.getActivity(context, STOPPED_ID, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true),
+        )
+
+        fun clearStopped(context: Context) = NotificationManagerCompat.from(context).cancel(STOPPED_ID)
+
+        private fun post(context: Context, id: Int, n: NotificationCompat.Builder) {
             if (!canNotify(context)) return
+            try {
+                NotificationManagerCompat.from(context).notify(id, n.build())
+            } catch (_: SecurityException) {
+            }
+        }
+
+        fun notify(context: Context, item: ReviewItem, cameraTitle: String, thumb: Bitmap?) {
             val what = item.labels.joinToString(", ") { labelTitle(it) }.ifBlank { "Activity" }
             val title = "$what · $cameraTitle"
             val text = if (item.isAlert) "New alert" else "New detection"
@@ -146,11 +172,7 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                 .apply {
                     if (thumb != null) setLargeIcon(thumb).setStyle(NotificationCompat.BigPictureStyle().bigPicture(thumb).bigLargeIcon(null as Bitmap?))
                 }
-                .build()
-            try {
-                NotificationManagerCompat.from(context).notify(item.id.hashCode(), n)
-            } catch (_: SecurityException) {
-            }
+            post(context, item.id.hashCode(), n)
         }
     }
 }

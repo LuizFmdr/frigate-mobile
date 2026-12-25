@@ -110,9 +110,10 @@ fun <T> rememberLoader(vararg keys: Any?, block: suspend () -> T): Loader<T> {
 /** Renders a [Loader]'s state: spinner, error with retry, or [content]. */
 @Composable
 fun <T> LoadContent(loader: Loader<T>, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    val trust = LocalConnection.current.trust
     when (val s = loader.state) {
         Load.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        is Load.Failed -> ErrorBox(s.message, modifier, onRetry = loader::reload)
+        is Load.Failed -> ErrorBox(s.message, modifier, onRetry = { trust.dismissed.value = null; loader.reload() })
         is Load.Ok -> content(s.value)
     }
 }
