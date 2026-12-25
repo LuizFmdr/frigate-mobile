@@ -5,6 +5,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import io.github.revocx35.frigatemobile.ui.theme.LocalStatusColors
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -82,6 +84,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One camera: live view (stream choice, sound), PTZ, its switches (admins), recent activity, recordings. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CameraScreen(
     camera: String,
@@ -219,7 +222,12 @@ fun CameraScreen(
             }
             val details: LazyListScope.() -> Unit = {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Side by side, or one under the other when large text doesn't fit (no word broken in two).
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         FilledTonalButton(onClick = { onOpenTimeline(camera) }, modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("timeline_button")) {
                             Icon(AppIcons.Timeline, null)
                             Spacer(Modifier.width(8.dp))

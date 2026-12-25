@@ -13,6 +13,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -394,32 +397,49 @@ fun TimelineScreen(camera: String, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend(Modifier.weight(1f))
-                IconButton(onClick = { zoom(view, 1.6, view.y(playhead)) }, modifier = Modifier.testTag("zoom_in")) { Icon(AppIcons.ZoomIn, "Zoom in") }
-                IconButton(onClick = { zoom(view, 1 / 1.6, view.y(playhead)) }, modifier = Modifier.testTag("zoom_out")) { Icon(AppIcons.ZoomOut, "Zoom out") }
-            }
-            HorizontalDivider()
-            val data = state.data
-            when {
-                data == null && state.error != null -> ErrorBox(state.error!!, Modifier.fillMaxSize()) {
-                    scope.launch(Dispatchers.Main.immediate) { state.refresh() }
+        val timeline: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Legend(Modifier.weight(1f))
+                    IconButton(onClick = { zoom(view, 1.6, view.y(playhead)) }, modifier = Modifier.testTag("zoom_in")) { Icon(AppIcons.ZoomIn, "Zoom in") }
+                    IconButton(onClick = { zoom(view, 1 / 1.6, view.y(playhead)) }, modifier = Modifier.testTag("zoom_out")) { Icon(AppIcons.ZoomOut, "Zoom out") }
                 }
-                data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                else -> TimelineCanvas(
-                    data = data,
-                    view = view,
-                    playhead = playhead,
-                    loadingOlder = state.loading,
-                    onTouch = { lastTouch = now() },
-                    onDragPlayhead = { t, done ->
-                        dragging = !done
-                        lastTouch = now()
-                        seek(t.coerceIn(data.after, now()), load = done)
-                    },
-                )
+                HorizontalDivider()
+                val data = state.data
+                when {
+                    data == null && state.error != null -> ErrorBox(state.error!!, Modifier.fillMaxSize()) {
+                        scope.launch(Dispatchers.Main.immediate) { state.refresh() }
+                    }
+                    data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else -> TimelineCanvas(
+                        data = data,
+                        view = view,
+                        playhead = playhead,
+                        loadingOlder = state.loading,
+                        onTouch = { lastTouch = now() },
+                        onDragPlayhead = { t, done ->
+                            dragging = !done
+                            lastTouch = now()
+                            seek(t.coerceIn(data.after, now()), load = done)
+                        },
+                    )
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            if (maxWidth > maxHeight && maxWidth >= 600.dp) {
+                // Landscape: a 16:9 player across the width would leave no room for the timeline, so they share the width.
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1.4f).fillMaxHeight().background(Color.Black), contentAlignment = Alignment.Center) {
+                        playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    }
+                    timeline(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    timeline(Modifier.fillMaxSize())
+                }
             }
         }
     }
@@ -438,13 +458,15 @@ private fun zoom(view: TimelineView, factor: Double, focusY: Float) {
 private fun minSpp(view: TimelineView) = 30.0 / view.unit
 private fun maxSpp(view: TimelineView) = 2 * 86400.0 / max(1, view.height)
 
+/** Wraps whole items on narrow widths (landscape, large text) instead of breaking a word. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(modifier: Modifier = Modifier) {
     val motion = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-    Row(
+    FlowRow(
         modifier.padding(vertical = 8.dp).testTag("timeline_legend"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         LegendItem(TimelineColors.person, "Person")
         LegendItem(TimelineColors.animal, "Animal")
