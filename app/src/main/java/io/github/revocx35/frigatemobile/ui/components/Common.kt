@@ -41,6 +41,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import io.github.revocx35.frigatemobile.core.toUserMessage
 import io.github.revocx35.frigatemobile.data.Connection
+import io.github.revocx35.frigatemobile.data.ServerTrust
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -65,7 +66,7 @@ sealed interface Load<out T> {
 
 /** Loads data for a screen; keeps showing the last value while refreshing. */
 @Stable
-class Loader<T>(private val scope: CoroutineScope, private val block: suspend () -> T) {
+class Loader<T>(private val scope: CoroutineScope, private val trust: ServerTrust, private val block: suspend () -> T) {
     var state: Load<T> by mutableStateOf(Load.Loading)
         private set
     var refreshing by mutableStateOf(false)
@@ -92,6 +93,12 @@ class Loader<T>(private val scope: CoroutineScope, private val block: suspend ()
         }
     }
 
+    /** [reload] by the user, who then also gets another chance to trust a changed certificate. */
+    fun refresh() {
+        trust.askAgain()
+        reload()
+    }
+
     /** The message of the last failed refresh (also when older data is still shown). */
     var lastError: String? by mutableStateOf(null)
         private set
@@ -102,7 +109,8 @@ class Loader<T>(private val scope: CoroutineScope, private val block: suspend ()
 @Composable
 fun <T> rememberLoader(vararg keys: Any?, block: suspend () -> T): Loader<T> {
     val scope = rememberCoroutineScope()
-    val loader = remember(*keys) { Loader(scope, block) }
+    val trust = LocalConnection.current.trust
+    val loader = remember(*keys) { Loader(scope, trust, block) }
     LaunchedEffect(loader) { loader.reload() }
     return loader
 }
@@ -112,7 +120,7 @@ fun <T> rememberLoader(vararg keys: Any?, block: suspend () -> T): Loader<T> {
 fun <T> LoadContent(loader: Loader<T>, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
     when (val s = loader.state) {
         Load.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        is Load.Failed -> ErrorBox(s.message, modifier, onRetry = loader::reload)
+        is Load.Failed -> ErrorBox(s.message, modifier, onRetry = loader::refresh)
         is Load.Ok -> content(s.value)
     }
 }

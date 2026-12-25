@@ -63,7 +63,8 @@ class AppIcon(private val context: Context, private val maxInputBytes: Long = MA
             (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias == ".LauncherDefault")
     }
 
-    private fun component(alias: String) = ComponentName(context.packageName, context.packageName + alias)
+    /** The aliases' class names start with the code's namespace, which differs from the application id. */
+    private fun component(alias: String) = ComponentName(context.packageName, MainActivity::class.java.`package`!!.name + alias)
 
     private fun setEnabled(pm: PackageManager, alias: String, enabled: Boolean) {
         val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED

@@ -1,10 +1,17 @@
 package io.github.revocx35.frigatemobile
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -12,6 +19,10 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.revocx35.frigatemobile.data.AppGraph
 import io.github.revocx35.frigatemobile.data.IconChoice
@@ -24,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +49,8 @@ class AppUiTest {
     @get:Rule val compose = createComposeRule()
     private val frigate = FakeFrigateServer()
     private val graph: AppGraph get() = ApplicationProvider.getApplicationContext<TestApp>().graph
+
+    @Before fun onWifi() = setMetered(false)
 
     @After fun tearDown() = frigate.close()
 
@@ -61,7 +75,7 @@ class AppUiTest {
         assertTrue(account.remembersPassword)
         assertEquals("demo-pass", graph.accounts.credentials(account)!!.password)
         assertFalse("token must be stored encrypted", account.tokenEnc!!.contains("eyJ"))
-        assertEquals(1, graph.trust.pinned().size)
+        assertEquals(frigate.cert.certificate, graph.trust.pinned)
         assertTrue(frigate.requests.contains("POST /api/login"))
     }
 
@@ -176,6 +190,28 @@ class AppUiTest {
         assertTrue(frigate.wsMessages.all { "\"topic\":\"front/ptz\"" in it })
     }
 
+    /** The camera keeps moving until STOP: leaving the button's screen right after a tap must not lose it. */
+    @Test fun ptzStopsWhenTheButtonGoesAwayDuringATap() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("ptz_left")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("ptz_left").performTouchInput { down(center); up() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        // The clock stands still between frames, so the button is gone before the tap's delayed STOP is due.
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithContentDescription("Exit full screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { frigate.wsMessages.any { "MOVE_LEFT" in it } }
+        compose.waitUntil(5_000) { frigate.wsMessages.any { "STOP" in it } }
+        assertEquals(1, frigate.wsMessages.count { "STOP" in it })
+    }
+
     @Test fun talkButtonOnlyForCamerasWithASpeaker() {
         start()
         signInAndTrust()
@@ -232,6 +268,140 @@ class AppUiTest {
         assertTrue(frigate.requests.any { it == "GET /live/mse/api/ws" })
     }
 
+    @Test fun gridPlaysLiveOnMobileDataOnlyWhenAllowed() {
+        setMetered(true)
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(15_000) { frigate.requests.count { it == "GET /api/front/latest.jpg" } >= 2 }
+        assertFalse(frigate.requests.any { it.startsWith("GET /live/mse") })
+        graph.settings.update { it.copy(liveGridOnMetered = true) }
+        compose.waitUntil(5_000) { frigate.requests.any { it.startsWith("GET /live/mse") } }
+    }
+
+    @Test fun gridGoesLiveWhenThePhoneReturnsToWifi() {
+        setMetered(true)
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.waitUntil(15_000) { frigate.requests.any { it == "GET /api/front/latest.jpg" } }
+        assertFalse(frigate.requests.any { it.startsWith("GET /live/mse") })
+        setMetered(false)
+        compose.waitUntil(5_000) { frigate.requests.any { it.startsWith("GET /live/mse") } }
+    }
+
+    @Test fun doubleTapZoomsTheFullScreenViewInAndOut() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("switch_detect")
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        compose.waitForTag("zoom")
+        fun width() = compose.onNodeWithTag("live_fallback").fetchSemanticsNode().boundsInRoot.width
+        val whole = width()
+        compose.onNodeWithTag("zoom").performTouchInput { doubleClick() }
+        compose.waitUntil(5_000) { width() > whole * 2 }
+        compose.onNodeWithTag("zoom").performTouchInput { doubleClick() }
+        compose.waitUntil(5_000) { width() == whole }
+    }
+
+    @Test fun recordingStopsOnlyAfterAConfirmation() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        compose.onNodeWithTag("camera_front").performClick()
+        compose.waitForTag("switch_recordings")
+        fun changes() = frigate.requests.count { it == "PUT /api/camera/front/set/recordings" }
+        compose.onNodeWithTag("switch_recordings").performScrollTo().assertIsOn().performClick()
+        compose.waitForTag("confirm_stop_recording")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("switch_recordings").assertIsOn().performClick()
+        compose.waitForTag("confirm_stop_recording")
+        assertEquals(0, changes())
+        compose.onNodeWithTag("confirm_stop_recording").performClick()
+        compose.waitUntil(5_000) { changes() == 1 }
+        compose.onNodeWithTag("switch_recordings").assertIsOff()
+        // Switching it on again needs no question.
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("switch_recordings").assertIsEnabled() }.isSuccess }
+        compose.onNodeWithTag("switch_recordings").performClick()
+        compose.waitUntil(5_000) { changes() == 2 }
+    }
+
+    /** Recreating Frigate's container makes a new certificate: the app says so and goes on once the user trusts it. */
+    @Test fun changedCertificateIsShownAndReplacesTheOldOne() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        val old = frigate.cert.certificate
+        frigate.recreateWithNewCertificate()
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForText("certificate changed")
+        compose.onNodeWithText(ServerTrust.sha256(frigate.cert.certificate)).assertExists()
+        compose.onNodeWithText(ServerTrust.sha256(old)).assertExists()
+
+        // Not trusted: the dialog stays away, and Retry asks again.
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForText("Retry")
+        assertTrue(compose.onAllNodesWithTag("trust_cert").fetchSemanticsNodes().isEmpty())
+        assertEquals(old, graph.trust.pinned)
+        compose.onNodeWithText("Retry").performClick()
+        compose.waitForTag("trust_cert")
+
+        compose.onNodeWithTag("trust_cert").performClick()
+        compose.waitForTag("review_1795126902.662355-03axi9")
+        assertEquals("the old certificate must not stay trusted", frigate.cert.certificate, graph.trust.pinned)
+        assertNotNull("still signed in", graph.accounts.account.value)
+    }
+
+    private fun asksToTrust() = compose.onAllNodesWithTag("trust_cert").fetchSemanticsNodes().isNotEmpty()
+
+    /** The grid keeps showing its old data without an error box, so Retry isn't there to ask again. */
+    @Test fun refreshAsksAgainAboutACertificateTheUserCancelled() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        compose.waitForTag("trust_cert")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(5_000) { !asksToTrust() }
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        compose.waitForTag("trust_cert")
+    }
+
+    @Test fun comingBackAsksAgainAboutACertificateTheUserCancelled() {
+        val phone = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides phone) { AppRoot(graph, MutableStateFlow(null)) } }
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        compose.waitForTag("trust_cert")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(5_000) { !asksToTrust() }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.runOnUiThread { phone.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.waitForTag("trust_cert")
+    }
+
+    /** A second certificate while the user compares the first: Trust pins the one on screen, then the app asks again. */
+    @Test fun trustPinsTheCertificateOnScreen() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.recreateWithNewCertificate()
+        val shown = frigate.cert.certificate
+        compose.waitForText(ServerTrust.sha256(shown))
+        frigate.recreateWithNewCertificate()
+        val other = frigate.cert.certificate
+        compose.waitUntil(15_000) { graph.trust.rejected.value == other }
+        compose.onNodeWithTag("trust_cert").performClick()
+        assertEquals(shown, graph.trust.pinned)
+        compose.waitForText(ServerTrust.sha256(other))
+        assertEquals(shown, graph.trust.pinned)
+    }
+
     @Test fun birdIconSwitchesLauncherEntry() {
         start()
         signInAndTrust()
@@ -275,16 +445,32 @@ class AppUiTest {
         assertNull(graph.accounts.account.value)
     }
 
+    /** Frigate restarting (503) while the session needs renewal must not forget the password. */
+    @Test fun failedRenewalKeepsTheAccount() {
+        start()
+        signInAndTrust()
+        compose.waitForTag("camera_front")
+        frigate.rotateSession()
+        frigate.loginStatus = 503
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForText("renew the session")
+        assertTrue(graph.accounts.account.value!!.remembersPassword)
+        assertNotNull(graph.connection.value)
+    }
+
     @Test fun expiredSessionRenewedWithStoredPassword() {
         start()
         signInAndTrust()
         compose.waitForTag("camera_front")
+        // Leave the grid first: a request it cancels while signing in would make the next one sign in too.
+        compose.onNodeWithTag("tab_review").performClick()
+        compose.waitForTag("review_1795126902.662355-03axi9")
         val logins = frigate.requests.count { it == "POST /api/login" }
         // The server forgets the session; the stored password signs in again without the user noticing.
         frigate.rotateSession()
-        compose.onNodeWithTag("tab_review").performClick()
+        compose.onNodeWithTag("tab_system").performClick()
         try {
-            compose.waitForTag("review_1795126902.662355-03axi9")
+            compose.waitForText("Frigate 0.18.3")
         } catch (e: Throwable) {
             println("REQUESTS: " + frigate.requests.takeLast(30) + " account=" + graph.accounts.account.value + " reason=" + graph.signedOutReason.value)
             throw e

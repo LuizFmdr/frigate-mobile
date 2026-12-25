@@ -84,6 +84,17 @@ class LiveSocketsTest {
         }
     }
 
+    /** A cancellation here would end the live view's coroutine for good: endless spinner, no retry, no MJPEG. */
+    @Test fun mseWithoutAnswerIsAnIoError() = runBlocking {
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {}).build())
+        try {
+            MseStream.open(http, client.urls.mse("cam"), MseStream.codecs(false), timeoutMs = 200)
+            fail("expected a timeout")
+        } catch (e: Exception) {
+            assertTrue("got $e", e is java.net.SocketTimeoutException)
+        }
+    }
+
     @Test fun mseGo2rtcErrorIsReported() = runBlocking {
         server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {

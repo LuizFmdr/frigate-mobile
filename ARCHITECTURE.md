@@ -23,16 +23,19 @@ core/   (pure Kotlin/JVM, unit-tested without Android)
 app/
   data/AppGraph       manual DI: stores, trust, the one OkHttpClient per sign-in, Coil ImageLoader, sign-in/out
   data/AccountStore   the account (SharedPreferences, no backup); token + password encrypted (Secrets.kt)
-  data/ServerTrust    X509 trust manager + hostname verifier: system CAs, plus per-host pinned certificates
-  data/SettingsStore  theme, live quality, boxes, notifications, last notified review time
-  data/AlertWorker    WorkManager job: polls /api/review for new alerts, posts notifications
+  data/ServerTrust    X509 trust manager + hostname verifier: system CAs, plus one pinned certificate per host
+  data/SettingsStore  theme, live quality, live grid (also on metered networks), boxes, notifications, last notified
+                      review time
+  data/AlertWorker    WorkManager job: polls /api/review for new alerts, posts notifications, also when checks stop
   data/AppIcon        icon choice: enables one launcher <activity-alias> (.LauncherDefault/.LauncherBird); custom
                       image stored in filesDir/logo (cropped square PNG, 20 MB input cap) + pinned shortcut
-  ui/AppRoot          login vs. main shell, Navigation Compose routes
+  ui/AppRoot          login vs. main shell, Navigation Compose routes, dialog for a changed certificate
+  ui/components       Common (loader, formatting), CertificateDialog (sign-in and changed certificate), Metered
   ui/cameras          grid (live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
                       LatestFrame fallback: latest.jpg polled every 2 s through the session client, last frame kept
                       per camera in Connection.frames), camera screen (LiveView: MSE player with MJPEG fallback, stream
-                      chips, mute; Talkback: two-way audio; PtzControls; switches; activity)
+                      chips, mute; ZoomBox: pinch zoom in full screen; Talkback: two-way audio; PtzControls;
+                      switches; activity)
   ui/review           review queue + review item (HLS playback, tracked objects, snapshots)
   ui/recordings       per-camera day/hour list
   ui/timeline         per-camera activity timeline under an inline recording player: yellow playhead line, pinch zoom
@@ -49,7 +52,15 @@ app/
   a failed refresh. No ViewModels: the activity handles configuration changes itself (`configChanges` in the
   manifest), so composition state survives rotation.
 - Session end: when Frigate rejects the cookie and there's no remembered password, the interceptor clears the token;
-  `AppGraph` disconnects and the sign-in screen shows "Your Frigate session has ended".
+  `AppGraph` disconnects and the sign-in screen shows "Your Frigate session has ended". With a password, only a refused
+  sign-in (400, 401, 404, 422) does the same. When the server can't answer (5xx, 429, no connection, or the request is
+  cancelled), the request fails, the account stays, and the next sign-in waits 15 s after an HTTP error.
+- Changed certificate: a handshake that fails on trust sets `ServerTrust.rejected`, and `ServerTrust.question` if the
+  server has a pin. `AppRoot` shows the question over any screen, and `AppGraph.trustCertificate()` replaces the pin and
+  reloads the screens without a new sign-in. The question keeps its certificate until the user answers or the pinned one
+  is back. After Cancel, a refresh (`Loader.refresh`) or a return to the app asks again.
+- A server without a pin (a certificate from an authority Android trusts) gets no question, only the error. To pin a
+  self-signed certificate there, sign out and in again.
 
 ## 3. Frigate API facts the code relies on (verified on 0.18.3, source read from the image)
 
@@ -146,7 +157,8 @@ app/
   screen, opened when the camera reports PTZ features, closed when leaving. Press-and-hold sends a move, release
   sends `STOP`.
 - **Live grid** (setting `live_grid`, default on, only with the Full live mode): every card on screen plays its
-  camera's last `live.streams` entry (by convention the sub stream) muted. LazyVerticalGrid composes only visible
+  camera's last `live.streams` entry (by convention the sub stream) muted. On a metered network it shows still frames
+  unless `live_grid_metered` is on: cameras with only a main stream can use several Mbps each. LazyVerticalGrid composes only visible
   cards, so off-screen cameras use no data or decoders. go2rtc remuxes, so the server cost is small. Cameras without a
   go2rtc stream show polled still frames instead of MJPEG (cheaper for Frigate).
 - **Grid frames polled directly**, not through Coil: each card fetches `latest.jpg` every 2 s while visible and
@@ -168,8 +180,15 @@ app/
   dragging, loads another hour on release) or the timeline is tapped. Times without recording jump to the next
   recorded moment (at the live edge: the newest one). Gesture handlers read state through `rememberUpdatedState`
   (they outlive recompositions; a stale player reference would seek a released ExoPlayer).
+- **Full screen zoom** (`ZoomBox`): scales the view that holds the player's SurfaceView, so the video is not decoded
+  again or cropped by the player. The point under the fingers stays there and the picture always covers its box.
+- **Compose surface workaround on.** On Android 14 a SurfaceView inside Compose keeps its first size when the view
+  changes (seen on the emulator: full screen 1.25x too wide, right side cut off). Every `PlayerView` therefore calls
+  `setEnableComposeSurfaceSyncWorkaround(true)`; Media3 applies it only on API 34.
 - **Notifications by polling** (WorkManager, 15 min): Frigate's own push uses Web Push for browsers. No foreground
-  service, nothing runs while notifications are off.
+  service, nothing runs while notifications are off. A failed check is tried once more after 30 s, when the network or
+  VPN may be up, and then waits for the next period, because WorkManager's retry backoff grows to 5 hours. A "Camera
+  alerts stopped" notification tells the user when the session ended or the certificate changed.
 - **App icon.** Android can't set an arbitrary image as an app's launcher icon. Built-in icons switch via
   activity-aliases (one enabled at a time; enable the new one before disabling the old). A custom image is picked
   with the system photo picker (no storage permission), stored privately, shown in the app and offered as a pinned
@@ -184,19 +203,22 @@ Assets: the Frigate password, the session JWT (full access to cameras and record
 | Threat | Mitigation |
 | --- | --- |
 | Network attacker reads credentials/video | HTTPS only (`cleartextTrafficPermitted=false`, `http://` refused in the parser). |
-| MITM with a forged certificate | System CAs, or the exact leaf certificate the user pinned after comparing its SHA-256 fingerprint. Pins are per host; hostname check is only skipped for that exact pinned certificate (Frigate's generated cert doesn't name the LAN IP). |
-| Token leaked to another host (redirects, image URLs) | The interceptor adds the cookie only when scheme, host and port match the server. `followSslRedirects(false)`. |
+| MITM with a forged certificate | System CAs, or the exact leaf certificate the user pinned after comparing its SHA-256 fingerprint. One pin per host, replaced only after the user compares the new fingerprint; hostname check and expiry are only skipped for that exact pinned certificate (Frigate's generated cert doesn't name the LAN IP). |
+| Token leaked to another host (redirects, image URLs) | The interceptor adds the cookie only when scheme, host and port match the server. `followRedirects(false)`: a 307 would send the sign-in body, with the password, to the new address. |
 | Stolen phone storage / backups | Token and optional password AES-GCM-encrypted with a non-exportable Android Keystore key; `allowBackup=false` and data-extraction rules exclude everything. |
 | Password kept longer than wanted | Stored only if "stay signed in" is checked; sign-out deletes token, password and cached images. Frigate JWTs can't be revoked server-side; they expire after `auth.session_length`. |
 | Brute force via the app | Frigate's server-side rate limit (`auth.failed_login_rate_limit`); the app shows 429 as "too many attempts" and never retries a failed login in a loop (one silent re-login per 401). |
 | Lock-screen exposure | Notification channel and notifications are `VISIBILITY_PRIVATE` with a public version without thumbnail. |
 | Live stream / PTZ abuse | Both websockets go through the session client (cookie only to the server, pinned TLS). Stream names come from Frigate's own config; Frigate checks role access to the stream and camera. Sockets exist only while a camera screen is resumed. |
 | Microphone misuse / eavesdropping on talk | RECORD_AUDIO asked on first tap; the mic is open only while the talk button is active and the screen is in the foreground (closed on ON_STOP/leave). Talk audio is DTLS-SRTP to the user's own go2rtc only; signaling is the authenticated, pinned websocket; Frigate checks the role may see the stream. |
+| Other apps on the phone | `MainActivity` is exported (launcher aliases need it): it keeps only a non-blank review id from an intent and drops the rest. |
 | CSRF | Not applicable to a native client; Frigate's `X-CSRF-TOKEN` header is sent on writes as Frigate requires. |
 
-Tests for these paths: `core/.../SessionTest.kt` (cookie scope, CSRF, re-login, refresh, wrong/rate-limited
-login, custom cookie name), `app/.../AppUiTest.kt` (pinning dialog, refused certificate, cleartext refused,
-expired session with/without password, sign-out forgets secrets), `AccountStoreTest.kt` (encryption at rest), `core/.../LiveSocketsTest.kt` (cookie on websocket upgrades, refused
+Tests for these paths: `core/.../SessionTest.kt` (cookie scope, CSRF, re-login, refresh, wrong/rate-limited login,
+custom cookie name, failed or cancelled renewal), `app/.../AppUiTest.kt` (pinning dialog, refused and changed
+certificate, cleartext refused, expired session with/without password, sign-out forgets secrets), `ServerTrustTest.kt`
+(when the app asks about a changed certificate), `RedirectTest.kt` (no cookie or password after a redirect),
+`AccountStoreTest.kt` (encryption at rest), `core/.../LiveSocketsTest.kt` (cookie on websocket upgrades, refused
 stream → Forbidden, PTZ topic/payloads, WebRTC signaling incl. refused stream and go2rtc errors).
 
 ## 6. Platform constraints

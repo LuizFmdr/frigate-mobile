@@ -29,7 +29,7 @@ class AppIconTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<TestApp>()
 
     private fun state(alias: String) =
-        ctx.packageManager.getComponentEnabledSetting(ComponentName(ctx.packageName, ctx.packageName + alias))
+        ctx.packageManager.getComponentEnabledSetting(ComponentName(ctx.packageName, "io.github.revocx35.frigatemobile$alias"))
 
     private fun pngFile(w: Int, h: Int): Uri {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
@@ -48,6 +48,13 @@ class AppIconTest {
         icon.apply(IconChoice.Custom)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(".LauncherDefault"))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(".LauncherBird"))
+    }
+
+    /** The names are fixed by the manifest: a wrong one crashes the icon switch on a phone. */
+    @Test fun aliasesExistInTheManifest() {
+        val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
+        val declared = ctx.packageManager.getPackageInfo(ctx.packageName, flags).activities!!.map { it.name }
+        assertTrue(declared.toString(), declared.containsAll(IconChoice.entries.mapNotNull { it.alias }.map { "io.github.revocx35.frigatemobile$it" }))
     }
 
     @Test fun customImageIsCroppedSquareAndStoredPrivately() {

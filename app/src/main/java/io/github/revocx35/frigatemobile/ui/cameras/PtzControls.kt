@@ -125,7 +125,10 @@ fun PtzControls(
     }
 }
 
-/** Sends [onStart] on touch down and [onStop] on release (or when the finger leaves / the gesture is cancelled). */
+/**
+ * Sends [onStart] on touch down and [onStop] on release (or when the finger leaves / the gesture is cancelled). The
+ * camera moves until it gets a STOP, so one is also sent when the button goes away during a move (back, full screen).
+ */
 @Composable
 private fun HoldButton(
     icon: ImageVector,
@@ -137,8 +140,12 @@ private fun HoldButton(
     onStop: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val start by rememberUpdatedState(onStart)
-    val stop by rememberUpdatedState(onStop)
+    val sendStart by rememberUpdatedState(onStart)
+    val sendStop by rememberUpdatedState(onStop)
+    val moving = remember { booleanArrayOf(false) }
+    fun start() { moving[0] = true; sendStart() }
+    fun stop() { if (moving[0]) { moving[0] = false; sendStop() } }
+    DisposableEffect(Unit) { onDispose { stop() } }
     // A tap's delayed STOP; a new press cancels it so it can't cut the next move short.
     val pendingStop = remember { arrayOfNulls<Job>(1) }
     Surface(

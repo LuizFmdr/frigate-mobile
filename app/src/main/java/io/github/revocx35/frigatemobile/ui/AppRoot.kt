@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -33,6 +35,7 @@ import io.github.revocx35.frigatemobile.data.AppSettings
 import io.github.revocx35.frigatemobile.data.Connection
 import io.github.revocx35.frigatemobile.ui.cameras.CameraScreen
 import io.github.revocx35.frigatemobile.ui.cameras.CamerasScreen
+import io.github.revocx35.frigatemobile.ui.components.CertificateDialog
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import io.github.revocx35.frigatemobile.ui.login.LoginScreen
 import io.github.revocx35.frigatemobile.ui.player.PlayerScreen
@@ -61,6 +64,18 @@ fun AppRoot(graph: AppGraph, openReview: MutableStateFlow<String?>) {
                 // Re-check the role (an admin may have changed it) and keep it current.
                 LaunchedEffect(conn.session) { runCatching { graph.updateRole(conn.client.profile().role) } }
                 MainNav(graph, conn, settings, openReview)
+                // Android 17: the permission can be missing after an upgrade or when the user takes it back.
+                LocalNetworkPermissionPrompt(conn.account.address) { graph.reload() }
+                // Back from checking the fingerprint on the server, for example.
+                LifecycleEventEffect(Lifecycle.Event.ON_START) { graph.trust.askAgain() }
+                val question by graph.trust.question.collectAsState()
+                question?.let { cert ->
+                    CertificateDialog(
+                        cert, changed = true, previous = graph.trust.pinned,
+                        onTrust = { graph.trustCertificate(cert) },
+                        onCancel = graph.trust::dismiss,
+                    )
+                }
             }
         }
       }
