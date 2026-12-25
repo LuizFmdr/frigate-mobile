@@ -35,7 +35,8 @@ app/
                       pictures, Group), CertificateDialog (sign-in and changed certificate), Metered
   ui/cameras          grid (one or two columns; live: LiveView on the camera's last live.streams entry = sub stream, muted, cropped;
                       LatestFrame fallback: latest.jpg polled every 2 s through the session client), camera screen
-                      (LiveView: MSE player with MJPEG fallback, stream chips, mute; ZoomBox: pinch zoom in full
+                      (picture pinned at the top, or at the side in landscape; LiveView: MSE player with MJPEG
+                      fallback; control row under it: stream choice, talk, sound, full screen; ZoomBox: pinch zoom in full
                       screen; Talkback: two-way audio; PtzControls; switches; activity). LiveSessions: one player per
                       go2rtc stream, shared by the views that show it and kept 10 s after the last one goes. Each
                       camera's newest picture (still frame or a copy of the live video) is kept in Connection.frames
