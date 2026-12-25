@@ -50,6 +50,7 @@ import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import io.github.revocx35.frigatemobile.ui.components.PictureCaption
 import io.github.revocx35.frigatemobile.ui.components.PictureShape
 import io.github.revocx35.frigatemobile.ui.components.PictureState
+import io.github.revocx35.frigatemobile.ui.components.RecordingMark
 import io.github.revocx35.frigatemobile.ui.components.rememberLoader
 import io.github.revocx35.frigatemobile.ui.components.rememberMetered
 import io.github.revocx35.frigatemobile.ui.theme.AppIcons
@@ -149,7 +150,7 @@ private fun CameraTile(cam: CameraInfo, live: Boolean, online: Boolean?, tick: L
         ) {
             val size = if (compact) 16.dp else 18.dp
             if (online == false) Text("Offline", style = MaterialTheme.typography.labelMedium, color = OnPicture.content, modifier = Modifier.padding(end = 6.dp))
-            if (cam.record) Icon(AppIcons.Record, "Recording", tint = OnPicture.alert, modifier = Modifier.padding(horizontal = 3.dp).size(size))
+            if (cam.record) RecordingMark(Modifier.padding(horizontal = 3.dp))
             if (cam.detect) Icon(AppIcons.Detect, "Detecting", tint = OnPicture.content, modifier = Modifier.padding(horizontal = 3.dp).size(size))
         }
     }

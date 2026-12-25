@@ -2,6 +2,7 @@ package io.github.revocx35.frigatemobile.ui.cameras
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -87,5 +88,42 @@ class LiveSessionsTest {
         runCurrent()
         assertEquals(listOf("porch"), started)
         assertEquals(emptyList<String>(), live.playing)
+    }
+
+    @Test fun aViewThatLeavesInTheBackgroundDoesNotPlayOnReturn() = runTest {
+        val live = sessions()
+        val card = live.session("porch")
+        live.retain(card)
+        runCurrent()
+        live.foreground = false
+        live.release(card)
+        live.foreground = true
+        runCurrent()
+        assertEquals(emptyList<String>(), live.playing)
+    }
+
+    /** Leaving a camera with its sound on: the grid's card shows the same stream and must carry on. */
+    @Test fun turningTheSoundOffKeepsTheConnection() = runTest {
+        val connections = mutableListOf<Boolean>() // with sound?
+        val live = LiveSessions(backgroundScope) { s -> s.attempts.collectLatest { connections += it.audio; awaitCancellation() } }
+        val front = live.session("front")
+        live.retain(front) // the grid
+        runCurrent()
+        live.retain(front) // the camera screen, unmuted
+        live.listen(front, true)
+        runCurrent()
+        assertEquals("sound needs a new connection", listOf(false, true), connections)
+        live.listen(front, false)
+        live.release(front)
+        runCurrent()
+        assertEquals(listOf(false, true), connections)
+        // The next one (network drop, back from the background) doesn't ask for sound nobody hears.
+        live.foreground = false
+        live.foreground = true
+        runCurrent()
+        assertEquals(listOf(false, true, false), connections)
+        live.listen(front, true)
+        runCurrent()
+        assertEquals(listOf(false, true, false, true), connections)
     }
 }

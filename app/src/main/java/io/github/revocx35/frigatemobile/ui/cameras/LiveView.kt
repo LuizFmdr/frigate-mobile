@@ -11,7 +11,6 @@ import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -73,8 +71,10 @@ import io.github.revocx35.frigatemobile.core.FrigateException
 import io.github.revocx35.frigatemobile.core.MseStream
 import io.github.revocx35.frigatemobile.core.toUserMessage
 import io.github.revocx35.frigatemobile.data.Connection
+import io.github.revocx35.frigatemobile.data.Frame
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -84,6 +84,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 import kotlin.math.min
+import kotlinx.coroutines.withContext
 
 /**
  * A camera's live view. With a go2rtc stream ([go2rtcStream]) it plays the camera's own stream (full resolution
@@ -113,8 +114,9 @@ fun LiveView(
             overlay(false)
         }
     } else if (session == null || fallback != null) {
+        var playing by remember(mjpegUrl) { mutableStateOf(false) }
         Box(modifier) {
-            MjpegView(mjpegUrl, contentDescription, Modifier.fillMaxSize(), contentScale)
+            MjpegView(mjpegUrl, contentDescription, Modifier.fillMaxSize(), contentScale) { playing = it }
             fallback?.let { reason ->
                 Surface(
                     color = Color.Black.copy(alpha = 0.6f),
@@ -125,7 +127,7 @@ fun LiveView(
                     Text("MJPEG · full stream unavailable: $reason", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                 }
             }
-            overlay(false)
+            overlay(playing)
         }
     } else {
         // Another stream gets its own surface, so a session only ever knows the views that show it.
@@ -163,7 +165,7 @@ private fun MseView(
         val v = view ?: return@LaunchedEffect
         if (!live || exo == null) return@LaunchedEffect
         while (true) {
-            capture(v, exo) { conn.frames.put(camera, it) }
+            capture(v, exo) { conn.frames.put(camera, Frame(it)) }
             delay(CAPTURE_MS)
         }
     }
@@ -196,12 +198,9 @@ private fun MseView(
         if (live) Box(Modifier.fillMaxSize().testTag("live_video"))
         if (cover.value > 0f) {
             // Read again whenever the cover shows: the newest picture of this camera.
-            val picture = remember(live) { conn.frames[camera] }
-            if (picture != null) {
-                Image(
-                    picture.asImageBitmap(), null, contentScale = contentScale,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = cover.value }.testTag("live_picture"),
-                )
+            val frame = remember(live) { conn.frames[camera] }
+            if (frame != null) {
+                KeptPicture(frame, null, contentScale, Modifier.graphicsLayer { alpha = cover.value }.testTag("live_picture"))
             } else if (!live) {
                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
             }
@@ -212,7 +211,7 @@ private fun MseView(
                 color = Color.Black.copy(alpha = 0.6f),
                 contentColor = Color.White,
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), // the name is at the bottom
             ) {
                 Text("$status\nReconnecting…", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
@@ -233,17 +232,20 @@ private fun MseView(
 
 /** Copies the video frame on [view]'s surface into a bitmap at most [CAPTURE_WIDTH] wide, then hands it to [onFrame]. */
 @OptIn(UnstableApi::class)
-private fun capture(view: PlayerView, exo: ExoPlayer, onFrame: (Bitmap) -> Unit) {
+private suspend fun capture(view: PlayerView, exo: ExoPlayer, onFrame: (Bitmap) -> Unit) {
     val surface = view.videoSurfaceView as? SurfaceView ?: return
     val size = exo.videoSize
     if (size.width <= 0 || size.height <= 0 || !surface.holder.surface.isValid) return
     val width = size.width * size.pixelWidthHeightRatio
     val scale = min(1f, CAPTURE_WIDTH / width)
-    val bitmap = createBitmap((width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
-    try {
-        PixelCopy.request(surface, bitmap, { result -> if (result == PixelCopy.SUCCESS) onFrame(bitmap) }, Handler(Looper.getMainLooper()))
-    } catch (_: IllegalArgumentException) {
-        // The surface went away in the meantime.
+    // Older Android versions copy on the calling thread: not on the main one.
+    withContext(Dispatchers.Default) {
+        val bitmap = createBitmap((width * scale).toInt().coerceAtLeast(1), (size.height * scale).toInt().coerceAtLeast(1))
+        try {
+            PixelCopy.request(surface, bitmap, { result -> if (result == PixelCopy.SUCCESS) onFrame(bitmap) }, Handler(Looper.getMainLooper()))
+        } catch (_: IllegalArgumentException) {
+            // The surface went away in the meantime.
+        }
     }
 }
 
@@ -308,7 +310,7 @@ private suspend fun LiveSession.playOnce(attempt: Attempt, context: Context, con
             val decoder = e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ||
                 (e is ExoPlaybackException && e.type == ExoPlaybackException.TYPE_RENDERER)
             when {
-                decoder && !attempt.software -> attempts.update { it.copy(software = true) }
+                decoder && !attempt.software -> restart(software = true)
                 decoder -> unavailable = "this phone can't decode the camera's video"
                 !everPlayed && failures >= 2 -> unavailable = (e.cause as? Exception)?.toUserMessage() ?: e.errorCodeName
                 else -> {

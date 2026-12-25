@@ -178,13 +178,13 @@ private val mainTabs = listOf(
 private fun MainTabs(graph: AppGraph, settings: AppSettings, onOpenCamera: (String) -> Unit, onOpenReview: (String) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val conn = LocalConnection.current
-    // Unreviewed alerts of the last 24 hours, on the Review tab: checked again whenever the tab changes.
+    // Unreviewed alerts of the last 24 hours, on the Review tab: checked again whenever the tab changes, and by the Review tab itself.
     var alerts by remember(conn) { mutableIntStateOf(0) }
     LaunchedEffect(conn, tab) { runCatching { conn.client.reviewCounts() }.onSuccess { alerts = it.unreviewedAlerts } }
     val content: @Composable () -> Unit = {
         when (tab) {
             0 -> CamerasScreen(settings, graph.settings, onOpen = onOpenCamera)
-            1 -> ReviewScreen(onOpen = onOpenReview)
+            1 -> ReviewScreen(onOpen = onOpenReview, onAlertCount = { alerts = it })
             else -> SystemScreen(graph)
         }
     }

@@ -72,7 +72,8 @@ object OnPicture {
     /** Bright enough to read as a light on any picture. */
     val live = Color(0xFF3DDC84)
     val alert = Color(0xFFFF5449)
-    val scrim = Color.Black.copy(alpha = 0.55f)
+    /** White on it reads at 5:1 or more, also over a white picture. */
+    val scrim = Color.Black.copy(alpha = 0.6f)
     val button = Color.Black.copy(alpha = 0.6f)
 }
 

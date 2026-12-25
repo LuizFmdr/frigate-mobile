@@ -136,7 +136,8 @@ app/
   (checked on the owner's Tapo C212, 2026-11-20). Android's `c2.android.flac.decoder` rejects it (emulator:
   `CodecException 0x80000000`; phones: black picture, since the audio track gates playback). So:
   - muted playback asks go2rtc for video codecs only (an audio track is also the playback clock);
-  - unmuting reconnects with audio codecs, and FLAC is played by `ui/cameras/FlacAudioRenderer.kt` (a Media3
+  - unmuting reconnects with audio codecs; muting again only turns the volume down (so leaving a camera with its sound
+    on doesn't cut its video in the grid), and the next connection asks for video only. FLAC is played by `ui/cameras/FlacAudioRenderer.kt` (a Media3
     `DecoderAudioRenderer`, put before the MediaCodec renderers by `LiveRenderersFactory`) using `core/FlacDecoder`
     (all subframe types; tested sample-exact against ffmpeg);
   - safety nets: an audio renderer error, no first frame within 10 s, or a position frozen for 3 s while playing
@@ -182,7 +183,8 @@ app/
   after 10 s (`KEEP_MS`), so a camera that stays off screen uses no data or decoder; in the background all sessions stop
   (those nobody shows close) and the shown ones restart on return. Until a view's surface has a frame, it shows the
   camera's last picture: playing views copy their video with `PixelCopy` every 2 s (at most 640 px wide) into
-  `Connection.frames`, an LRU cache bounded at 24 MB, which the still-frame cards share. No spinner over a picture.
+  `Connection.frames`, an LRU cache bounded at 24 MB, which the still-frame cards share. No spinner over a picture
+  younger than 10 s; an older one is dim under a spinner (`KeptPicture`), so it can't pass for what the camera sees now.
 - **Grid frames polled directly**, not through Coil: each card fetches `latest.jpg` every 2 s while visible and
   resumed, swaps the bitmap only after decoding (no flicker), so no image cache can pin an old frame.
 - **Recordings = HLS VOD** (Media3 ExoPlayer + OkHttp data source): instant start and seeking. If the hardware
