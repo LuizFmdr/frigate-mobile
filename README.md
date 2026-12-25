@@ -46,7 +46,8 @@ application id, so it installs next to the original and shares no data with it. 
 - **PTZ (ONVIF):** hold the arrows to pan/tilt, zoom in/out, go to presets; also as an overlay in full screen.
   Shown for cameras with `onvif` configured in Frigate.
 - **Review:** alerts and detections (Frigate 0.14+ review items), newest first, grouped by day, filtered to
-  unreviewed items and by camera, with unreviewed counts. "Mark all as reviewed".
+  unreviewed items and by camera, with unreviewed counts and large thumbnails that show the length. "Mark all as
+  reviewed".
 - **Review item:** plays the recording around the activity (seekable HLS), lists tracked objects with score, zones
   and snapshots, and marks the item reviewed, like the web UI.
 - **Timeline:** a camera's activity as a vertical timeline under a recording player, newest on top: motion bars,

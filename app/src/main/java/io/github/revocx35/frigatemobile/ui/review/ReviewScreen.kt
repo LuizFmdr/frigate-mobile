@@ -1,6 +1,14 @@
 package io.github.revocx35.frigatemobile.ui.review
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import io.github.revocx35.frigatemobile.ui.components.ThumbShape
+import io.github.revocx35.frigatemobile.ui.theme.OnPicture
+import io.github.revocx35.frigatemobile.ui.theme.TabularNumbers
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -177,12 +185,13 @@ fun ReviewScreen(onOpen: (String) -> Unit) {
                             val day = epochToLocal(r.startTime).toLocalDate()
                             if (day != lastDay) {
                                 lastDay = day
-                                item(key = "day-$day") {
+                                stickyHeader(key = "day-$day") {
                                     Text(
                                         formatDay(day, today),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                                            .semantics { heading() }.padding(start = 16.dp, top = 12.dp, bottom = 6.dp),
                                     )
                                 }
                             }
@@ -204,49 +213,71 @@ private fun CountLabel(text: String, count: Int?) {
     }
 }
 
-/** One review item: thumbnail, labels, camera, time and length. Reviewed items are dimmed. */
+/**
+ * One review item: a large thumbnail with the length on it, what was seen, the camera and the time. Unreviewed items
+ * are bold with a dot; reviewed ones are dimmed.
+ */
 @Composable
 fun ReviewRow(item: ReviewItem, cameraTitle: String?, onClick: () -> Unit) {
     val conn = LocalConnection.current
     val status = LocalStatusColors.current
+    val unreviewed = !item.hasBeenReviewed
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp).testTag("review_${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FrigateImage(
-            url = conn.client.urls.reviewThumb(item)?.toString(),
-            contentDescription = null,
-            modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).alpha(if (item.hasBeenReviewed) 0.6f else 1f),
-        )
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.width(148.dp).aspectRatio(16f / 9f).clip(ThumbShape).alpha(if (unreviewed) 1f else 0.6f)) {
+            FrigateImage(url = conn.client.urls.reviewThumb(item)?.toString(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            val length = item.endTime?.let { formatDuration(it - item.startTime) }
+            if (length != null || item.inProgress) {
+                Text(
+                    length ?: "Live",
+                    style = MaterialTheme.typography.labelSmall.merge(TabularNumbers),
+                    color = OnPicture.content,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                        .background(if (item.inProgress) status.alert else OnPicture.scrim, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val first = item.labels.firstOrNull()
-                if (first != null) Icon(labelIcon(first), null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                if (first != null) {
+                    Icon(labelIcon(first), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     item.labels.joinToString(", ") { labelTitle(it) }.ifBlank { "Activity" },
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (item.hasBeenReviewed) FontWeight.Normal else FontWeight.SemiBold,
+                    fontWeight = if (unreviewed) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                listOfNotNull(cameraTitle, formatTime(item.startTime), item.endTime?.let { formatDuration(it - item.startTime) })
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (item.inProgress) Tag("Live", status.alert)
-                if (item.isAlert) Tag("Alert", status.alert) else Tag("Detection", status.detection)
-                if (item.data.zones.isNotEmpty()) Tag(item.data.zones.joinToString(", ") { labelTitle(it) }, MaterialTheme.colorScheme.primary)
+            if (cameraTitle != null) {
+                Text(cameraTitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(formatTime(item.startTime), style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (item.isAlert) Tag("Alert", status.alert) else Tag("Detection", status.detection)
+            }
+            if (item.data.zones.isNotEmpty()) {
+                Text(
+                    item.data.zones.joinToString(", ") { labelTitle(it) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (unreviewed) {
+            Box(Modifier.padding(start = 8.dp).size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape).semantics { contentDescription = "Not reviewed" })
         }
     }
 }

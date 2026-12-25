@@ -1,6 +1,14 @@
 package io.github.revocx35.frigatemobile.ui.review
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.revocx35.frigatemobile.ui.components.ThumbShape
+import io.github.revocx35.frigatemobile.ui.theme.TabularNumbers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,7 +101,7 @@ fun ReviewDetailScreen(id: String, onBack: () -> Unit) {
         topBar = {
             if (!fullscreen) {
                 TopAppBar(
-                    title = { Text(loader.value?.cameraTitle ?: "Review") },
+                    title = { Text(loader.value?.cameraTitle ?: "Review", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(AppIcons.Back, "Back") } },
                 )
             }
@@ -108,12 +116,27 @@ fun ReviewDetailScreen(id: String, onBack: () -> Unit) {
                 VideoPlayer(player, Modifier.fillMaxSize()) { fullscreen = it }
                 return@LoadContent
             }
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { VideoPlayer(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) { fullscreen = it } }
-                item { Summary(item) }
+            val video: @Composable (Modifier) -> Unit = { m -> VideoPlayer(player, m.aspectRatio(16f / 9f)) { fullscreen = it } }
+            val details: LazyListScope.() -> Unit = {
+                item { Summary(item, d.cameraTitle) }
                 if (d.events.isNotEmpty()) {
                     item { SectionTitle("Tracked objects") }
                     items(d.events, key = { it.id }) { e -> EventRow(e) { if (e.hasSnapshot) snapshot = e.id } }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                if (maxWidth > maxHeight && maxWidth >= 600.dp) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1.5f).fillMaxHeight().background(Color.Black), contentAlignment = Alignment.Center) { video(Modifier.fillMaxWidth()) }
+                        LazyColumn(Modifier.weight(1f).fillMaxHeight()) { details() }
+                    }
+                } else {
+                    // The recording stays on screen while the details scroll.
+                    Column(Modifier.fillMaxSize()) {
+                        video(Modifier.fillMaxWidth())
+                        LazyColumn(Modifier.fillMaxSize()) { details() }
+                    }
                 }
             }
         }
@@ -121,19 +144,23 @@ fun ReviewDetailScreen(id: String, onBack: () -> Unit) {
     snapshot?.let { eventId -> SnapshotDialog(conn.client.urls.eventSnapshot(eventId).toString()) { snapshot = null } }
 }
 
+/** What was seen, where and when: the labels as the heading, then the camera, the time and how long it lasted. */
 @Composable
-private fun Summary(item: ReviewItem) {
+private fun Summary(item: ReviewItem, cameraTitle: String) {
     val status = LocalStatusColors.current
-    Column(Modifier.padding(16.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
         Text(item.labels.joinToString(", ") { labelTitle(it) }.ifBlank { "Activity" }, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(4.dp))
+        Text(cameraTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
         val day = formatDay(epochToLocal(item.startTime).toLocalDate())
+        val length = item.endTime?.let { "for ${formatDuration(it - item.startTime)}" } ?: "still going on"
         Text(
-            listOfNotNull(day, formatTime(item.startTime), item.endTime?.let { formatDuration(it - item.startTime) } ?: "in progress").joinToString(" · "),
-            style = MaterialTheme.typography.bodyLarge,
+            "$day at ${formatTime(item.startTime)}, $length",
+            style = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (item.isAlert) Tag("Alert", status.alert) else Tag("Detection", status.detection)
             item.data.zones.forEach { Tag(labelTitle(it), MaterialTheme.colorScheme.primary) }
@@ -141,35 +168,36 @@ private fun Summary(item: ReviewItem) {
     }
 }
 
+/** A tracked object: its thumbnail, label (and sub label, e.g. a name), when it appeared, the score and zones. */
 @Composable
 private fun EventRow(e: FrigateEvent, onClick: () -> Unit) {
     val conn = LocalConnection.current
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = e.hasSnapshot, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp).testTag("event_${e.id}"),
+        Modifier.fillMaxWidth().clickable(enabled = e.hasSnapshot, onClickLabel = "Show snapshot", onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp).testTag("event_${e.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FrigateImage(conn.client.urls.eventThumb(e.id).toString(), null, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
-        Spacer(Modifier.width(12.dp))
+        FrigateImage(conn.client.urls.eventThumb(e.id).toString(), null, Modifier.size(72.dp).clip(ThumbShape))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(labelIcon(e.label), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    listOfNotNull(labelTitle(e.label), e.subLabelText).joinToString(" · "),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Text(labelTitle(e.label), style = MaterialTheme.typography.titleMedium)
+                e.subLabelText?.let {
+                    Spacer(Modifier.width(6.dp))
+                    Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Text(
-                listOfNotNull(
-                    formatTime(e.startTime),
-                    e.score?.let { formatDecimal("%.0f%%", it * 100) },
-                    e.zones.takeIf { it.isNotEmpty() }?.joinToString(", ") { labelTitle(it) },
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(formatTime(e.startTime), style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                e.score?.let { Text(formatDecimal("%.0f%% sure", it * 100), style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (e.zones.isNotEmpty()) {
+                Text(e.zones.joinToString(", ") { labelTitle(it) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (e.hasSnapshot) Icon(AppIcons.Image, "Snapshot", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (e.hasSnapshot) Icon(AppIcons.Image, "Snapshot", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
