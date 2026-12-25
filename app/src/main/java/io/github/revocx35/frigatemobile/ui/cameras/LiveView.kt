@@ -252,6 +252,7 @@ private fun MseView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
+                        setEnableComposeSurfaceSyncWorkaround(true) // Android 14 stretches the video when the view changes size
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                     }
                 },

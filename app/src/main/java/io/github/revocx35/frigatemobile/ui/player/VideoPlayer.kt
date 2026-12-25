@@ -131,6 +131,7 @@ fun VideoPlayer(player: FrigatePlayer, modifier: Modifier = Modifier, onFullscre
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
+                    setEnableComposeSurfaceSyncWorkaround(true) // see LiveView
                     setShowNextButton(false)
                     setShowPreviousButton(false)
                     setShowSubtitleButton(false)
