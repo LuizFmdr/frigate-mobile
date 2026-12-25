@@ -1,0 +1,1 @@
+Fixed: camera pictures no longer go black when you scroll the camera grid, switch tabs, look at a camera or come back to the app. The last picture shows at once and the live video carries on; a camera that stays off screen stops streaming after 10 seconds. Full screen live view no longer reconnects.

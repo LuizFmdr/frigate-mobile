@@ -40,8 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.revocx35.frigatemobile.core.CameraInfo
 import io.github.revocx35.frigatemobile.data.AppSettings
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import io.github.revocx35.frigatemobile.core.FrigateConfig
 import io.github.revocx35.frigatemobile.core.FrigateStats
@@ -68,6 +66,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
         }
     }
     var tick by remember { mutableLongStateOf(0L) }
+    val liveSessions = LocalLiveSessions.current
     val metered = rememberMetered()
     val live = settings.liveQuality.full && settings.liveGrid && (settings.liveGridOnMetered || !metered)
 
@@ -76,7 +75,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = { Text("Cameras") },
                 actions = {
-                    IconButton(onClick = { loader.refresh(); tick++ }) { Icon(AppIcons.Refresh, "Refresh") }
+                    IconButton(onClick = { loader.refresh(); tick++; liveSessions.restartAll() }) { Icon(AppIcons.Refresh, "Refresh") }
                 },
             )
         },
@@ -89,7 +88,7 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
             }
             PullToRefreshBox(
                 isRefreshing = loader.refreshing,
-                onRefresh = { loader.refresh(); tick++ },
+                onRefresh = { loader.refresh(); tick++; liveSessions.restartAll() },
                 modifier = Modifier.padding(padding).fillMaxSize(),
             ) {
                 LazyVerticalGrid(
@@ -110,29 +109,28 @@ fun CamerasScreen(settings: AppSettings, onOpen: (String) -> Unit) {
 
 @Composable
 private fun CameraCard(cam: CameraInfo, live: Boolean, online: Boolean?, tick: Long, onClick: () -> Unit) {
-    val conn = LocalConnection.current
     val status = LocalStatusColors.current
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("camera_${cam.name}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(cam.aspectRatio)) {
             if (cam.enabled) {
-                // `tick` changes on pull-to-refresh: restart the stream / polling at once.
-                androidx.compose.runtime.key(tick) {
-                    val stills: @Composable () -> Unit = { LatestFrame(cam.name, FRAME_HEIGHT, cam.title, Modifier.fillMaxSize(), intervalMs = REFRESH_MS) }
-                    val stream = gridStream(cam).takeIf { live }
-                    if (stream != null) {
-                        LiveView(
-                            go2rtcStream = stream,
-                            mjpegUrl = "",
-                            contentDescription = cam.title,
-                            muted = true,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                            placeholder = { conn.frames[cam.name]?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } },
-                            fallbackContent = stills,
-                        )
-                    } else {
-                        stills()
-                    }
+                // `tick` changes on pull-to-refresh: poll at once (live streams restart through LiveSessions).
+                val stills: @Composable () -> Unit = {
+                    androidx.compose.runtime.key(tick) { LatestFrame(cam.name, FRAME_HEIGHT, cam.title, Modifier.fillMaxSize(), intervalMs = REFRESH_MS) }
+                }
+                val stream = gridStream(cam).takeIf { live }
+                if (stream != null) {
+                    LiveView(
+                        camera = cam.name,
+                        go2rtcStream = stream,
+                        mjpegUrl = "",
+                        contentDescription = cam.title,
+                        muted = true,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        fallbackContent = stills,
+                    )
+                } else {
+                    stills()
                 }
             } else {
                 EmptyBox(AppIcons.Videocam, "Camera disabled")

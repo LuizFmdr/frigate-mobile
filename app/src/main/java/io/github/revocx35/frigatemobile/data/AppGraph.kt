@@ -1,6 +1,8 @@
 package io.github.revocx35.frigatemobile.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.util.LruCache
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
@@ -36,9 +38,17 @@ class Connection(
     val client: FrigateClient,
     val imageLoader: ImageLoader,
     val trust: ServerTrust,
-    /** The newest frame of each camera seen this session (camera grid), so it isn't blank when shown again. */
-    val frames: MutableMap<String, android.graphics.Bitmap> = java.util.concurrent.ConcurrentHashMap(),
+    /** The newest picture of each camera seen this session (still frames, live video), so it isn't blank when shown again. */
+    val frames: LruCache<String, Bitmap> = frameCache(),
 )
+
+/** At most [maxBytes] of camera pictures; the camera seen longest ago goes first. */
+fun frameCache(maxBytes: Int = FRAME_CACHE_BYTES): LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(maxBytes) {
+    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+}
+
+/** About 25 pictures of 640x360 (live copies) or 853x480 (still frames). */
+private const val FRAME_CACHE_BYTES = 24 * 1024 * 1024
 
 sealed interface SignInResult {
     data object Ok : SignInResult

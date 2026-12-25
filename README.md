@@ -6,7 +6,7 @@ Frigate server's API directly, with no cloud service in between and no tracking.
 
 This is a fork of [revocx35/frigate-mobile](https://github.com/revocx35/frigate-mobile) 1.5.0. It has its own
 application id, so it installs next to the original and shares no data with it. The
-[changelog](fastlane/metadata/android/en-US/changelogs/10.txt) lists what is different.
+[changelog](fastlane/metadata/android/en-US/changelogs/11.txt) lists what is different.
 
 <p>
   <img src="docs/screenshots/cameras.png" width="200" alt="Cameras">
@@ -25,6 +25,8 @@ application id, so it installs next to the original and shares no data with it. 
 
 - **Cameras:** all cameras live (each camera's go2rtc sub stream, muted, only the cards on screen), or a still frame
   every 2 s for cameras without go2rtc, on mobile data, or with "Live camera grid" off; online status, recording and detection badges.
+  A card scrolled off and back, or the grid after a look at a camera or another tab, shows its picture at once and
+  the video carries on; a camera off screen for more than 10 s stops streaming.
 - **Live view:** the camera's own stream through Frigate's go2rtc (full resolution and frame rate, optional sound:
   cameras' G.711 audio arrives as FLAC that Android can't decode, so the app decodes it itself, and raises the
   usually very quiet camera sound automatically),

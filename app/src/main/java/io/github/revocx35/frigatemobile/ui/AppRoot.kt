@@ -35,6 +35,8 @@ import io.github.revocx35.frigatemobile.data.AppSettings
 import io.github.revocx35.frigatemobile.data.Connection
 import io.github.revocx35.frigatemobile.ui.cameras.CameraScreen
 import io.github.revocx35.frigatemobile.ui.cameras.CamerasScreen
+import io.github.revocx35.frigatemobile.ui.cameras.LocalLiveSessions
+import io.github.revocx35.frigatemobile.ui.cameras.rememberLiveSessions
 import io.github.revocx35.frigatemobile.ui.components.CertificateDialog
 import io.github.revocx35.frigatemobile.ui.components.LocalConnection
 import io.github.revocx35.frigatemobile.ui.login.LoginScreen
@@ -63,7 +65,9 @@ fun AppRoot(graph: AppGraph, openReview: MutableStateFlow<String?>) {
             CompositionLocalProvider(LocalConnection provides conn) {
                 // Re-check the role (an admin may have changed it) and keep it current.
                 LaunchedEffect(conn.session) { runCatching { graph.updateRole(conn.client.profile().role) } }
-                MainNav(graph, conn, settings, openReview)
+                CompositionLocalProvider(LocalLiveSessions provides rememberLiveSessions(conn)) {
+                    MainNav(graph, conn, settings, openReview)
+                }
                 // Android 17: the permission can be missing after an upgrade or when the user takes it back.
                 LocalNetworkPermissionPrompt(conn.account.address) { graph.reload() }
                 // Back from checking the fingerprint on the server, for example.
