@@ -30,7 +30,7 @@ merge. Component names use the namespace, never `context.packageName`.
 - JDK 21 is required (`export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; JDK 25 here has no javac toolchain
   capability for AGP). SDK at `/opt/android-sdk` via `local.properties` (not committed).
 - On the dev LXC wrap heavy jobs: `heavy ./gradlew …` (capped CPU/RAM).
-- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (121 tests; 5 skipped: the live one without a server, screenshots unless recording).
+- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (123 tests; 5 skipped: the live one without a server, screenshots unless recording).
 - Live tests: `eval "$(scripts/dev-frigate.sh up)"` (Frigate `stable` on https://127.0.0.1:18971, two looping test
   cameras, admin password from its first-start log, cert fingerprint exported), rerun `:core:test`.
   `scripts/dev-frigate.sh down` removes it. The image is ~9 GB on disk: remove it when done if disk is tight.
@@ -88,6 +88,8 @@ Losing the keystore means users must uninstall to update.
 - A live player lives in `LiveSessions`, not in the view: never release it from a view, and touch it only on the main
   thread (sessions run in the composition's scope). Robolectric can't decode video, so `FakeFrigateServer.mseAvailable`
   opens the socket and never answers; tests count sockets (`mseOpened`, `mseOpen`) instead of looking for frames.
+  Give a view the video with `LiveSession.attach`/`detach`, never by setting `PlayerView.player`: two views of one stream
+  exist during a back swipe, and the one left without the surface froze (`LiveSurfaceTest`).
 - Don't remove `LiveRenderersFactory`/`FlacAudioRenderer` in favour of MediaCodec: Android's FLAC decoder can't play
   go2rtc's camera audio (the view went black with sound on in 1.2.0). FLAC fixtures in `core/src/test/resources/flac`
   are ffmpeg-made tones/noise with ffmpeg's decode as `.pcm`.
