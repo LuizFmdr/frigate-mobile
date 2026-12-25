@@ -4,6 +4,10 @@ Frigate Mobile is a native Android client (Kotlin, Jetpack Compose, Material 3) 
 straight to Frigate's HTTP API over HTTPS; there is no backend. Design, the Frigate API facts the code relies on,
 and the threat model are in `ARCHITECTURE.md`.
 
+This is LuizFmdr's fork of revocx35/frigate-mobile (branched at 1.5.0). The application id is
+`io.github.luizfmdr.frigatemobile`; the code keeps the namespace `io.github.revocx35.frigatemobile`, so upstream changes
+merge. Component names use the namespace, never `context.packageName`.
+
 ## Layout
 - `core/`: pure Kotlin/JVM. `FrigateClient` (REST API), `FrigateSession` (cookie, CSRF, refresh, re-login
   interceptor), `MediaUrls`, `MjpegReader`, `LiveSockets.kt` (`MseStream` go2rtc MSE, `WebRtcSignaling` go2rtc WebRTC for talk, `FrigateSocket` /ws + PTZ), `FlacDecoder` (camera audio), `AudioLeveler` (automatic gain for camera audio), `Timeline` (timeline bars),
@@ -11,8 +15,8 @@ and the threat model are in `ARCHITECTURE.md`.
   Tests: `core/src/test` (unit, MockWebServer over TLS, `LiveFrigateTest` against a real Frigate).
   Recorded Frigate 0.18.3 responses: `core/src/test/resources/fixtures/0.18.3/` (copied to `app/src/test/resources/fixtures/`).
 - `app/`: `data/` (AppGraph DI, AccountStore + Keystore cipher, ServerTrust pinning, Settings, AlertWorker),
-  `ui/` (screens per feature, `components/Common.kt` loader/formatting, `theme/AppIcons.kt` generated).
-  Live: `ui/cameras/LiveView.kt` (MSE player + MJPEG fallback), `Talkback.kt` (two-way audio: WebRTC TalkSession, TalkController, TalkButton), `FlacAudioRenderer.kt` (own FLAC audio renderer), `MjpegView.kt`, `PtzControls.kt`, `LatestFrame.kt`.
+  `ui/` (screens per feature, `components/`: `Common.kt` loader/formatting, `CertificateDialog.kt`, `Metered.kt`; `theme/AppIcons.kt` generated).
+  Live: `ui/cameras/LiveView.kt` (MSE player + MJPEG fallback), `ZoomBox.kt` (full screen pinch zoom), `Talkback.kt` (two-way audio: WebRTC TalkSession, TalkController, TalkButton), `FlacAudioRenderer.kt` (own FLAC audio renderer), `MjpegView.kt`, `PtzControls.kt`, `LatestFrame.kt`.
   Timeline: `ui/timeline/TimelineScreen.kt` (camera screen's "Timeline" button): Canvas + gestures (pan/fling, pinch,
   tap, playhead drag), inline player via `rememberFrigatePlayer(url, startMs, key)`.
   Tests: `app/src/test` (Robolectric UI tests against `FakeFrigateServer`, screenshot tests, worker test).
@@ -23,7 +27,7 @@ and the threat model are in `ARCHITECTURE.md`.
 - JDK 21 is required (`export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; JDK 25 here has no javac toolchain
   capability for AGP). SDK at `/opt/android-sdk` via `local.properties` (not committed).
 - On the dev LXC wrap heavy jobs: `heavy ./gradlew …` (capped CPU/RAM).
-- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (83 tests; 5 skipped: the live one without a server, screenshots unless recording).
+- CI set: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` (104 tests; 5 skipped: the live one without a server, screenshots unless recording).
 - Live tests: `eval "$(scripts/dev-frigate.sh up)"` (Frigate `stable` on https://127.0.0.1:18971, two looping test
   cameras, admin password from its first-start log, cert fingerprint exported), rerun `:core:test`.
   `scripts/dev-frigate.sh down` removes it. The image is ~9 GB on disk: remove it when done if disk is tight.
@@ -102,7 +106,11 @@ Losing the keystore means users must uninstall to update.
 - The live setting is stored under `live_mode` (1.1.0+); the old `live_quality` key is ignored on purpose so 1.0.x
   users move to the full stream.
 - Compose dialogs are separate windows: their test tags are not resource ids for UI Automator; match by text.
-- Robolectric needs `WorkManagerTestInitHelper` (done in `TestApp`).
+- Robolectric needs `WorkManagerTestInitHelper` (done in `TestApp`). Its phone starts on mobile data: call
+  `setMetered(false)` when a test needs the live grid.
+- Compose test bounds: `getUnclippedBoundsInRoot()` ignores `graphicsLayer` scale, `boundsInRoot` includes it.
+- MockWebServer's socket effects work over HTTP/1.1 only.
+- Switching the launcher icon closes the app when it was opened from the old icon (Android ends that task).
 - `mipmap-anydpi-v26` must keep its `-v26` suffix.
 - Timeline colors are the owner's choice: people red, animals yellow (`TimelineColors`); animal labels are the set in
   `core/Timeline.kt` (add new Frigate+ animal labels there). Labels drawn on the Canvas aren't semantics nodes:

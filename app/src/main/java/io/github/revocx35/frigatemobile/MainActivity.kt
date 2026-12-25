@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as FrigateMobileApp).graph
         if (savedInstanceState == null) openReview.value = reviewId(intent)
-        // Any app may start this activity, and Navigation opens whatever screen a link in the intent names.
+        // Any app may start this activity, and Navigation reads links from the activity's intent.
         intent = Intent(this, MainActivity::class.java)
         setContent { AppRoot(graph, openReview) }
     }
